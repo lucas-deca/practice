@@ -1,7 +1,8 @@
 // Ontario DECA Practice. Accounts and test history are stored in the school's Supabase project.
 (function () {
   'use strict'
-  var MINUTES = 70
+  var MINUTES = 70, IDLE_MS = 3 * 60000
+  var act = Date.now(), lastTick = Date.now()
   var IDX = window.DECA_INDEX
   var LS = 'decaweb.v1', CFG = window.DECA_CFG, SB = 'decaweb.session'
   var $ = function (s) { return document.querySelector(s) }
@@ -94,7 +95,7 @@
     return rest('profiles?select=name,school,student_id,is_admin&id=eq.' + x.uid).then(function (p) { if (p[0]) st.user = { name: p[0].name, school: p[0].school, sid: p[0].student_id, admin: !!p[0].is_admin } }).then(flushPending).then(pushActive).then(function () {
       return rest('attempts?select=id,exam_id,name,cluster,score,total,seconds,ans,items,taken_at&user_id=eq.' + x.uid + '&order=taken_at.desc&limit=300')
     }).then(function (rows) {
-      st.hist = rows.reverse().map(function (a) { return { id: a.id, exam_id: a.exam_id, name: a.name, cluster: a.cluster, score: a.score, total: a.total, ans: a.ans, items: a.items, ts: Date.parse(a.taken_at) } })
+      st.hist = rows.reverse().map(function (a) { return { id: a.id, exam_id: a.exam_id, name: a.name, cluster: a.cluster, score: a.score, total: a.total, ans: a.ans, items: a.items, ts: Date.parse(a.taken_at), secs: a.seconds } })
       indexAttempts(); save()
     })
   }
@@ -184,7 +185,7 @@
   // ---------- instructions ----------
   function instructions(e) {
     setBar(e.name); topright.innerHTML = ''; if (!e.mixed) mark('instr', e.id)
-    h('<div class="box"><h3>Test Instructions</h3><div class="body">You will have ' + MINUTES + ' minutes to complete the test.</div></div>' +
+    h('<div class="box"><h3>Test Instructions</h3><div class="body">You will have ' + MINUTES + ' minutes to complete the test. The timer pauses if you are inactive for 3 minutes. If time runs out you can keep going, and the extra time is shown on your results.</div></div>' +
       '<div class="box" style="width:520px;max-width:100%;margin:12px auto"><h3>Start Test</h3><div class="body"><p style="text-align:center">Once you click on the START TEST button, the timer will be started!</p>' +
       '<div style="text-align:center"><button id="go" style="padding:8px 14px"><b>START TEST</b></button></div></div></div>' +
       '<p><a href="#" id="back">Back to Test List</a></p>')
@@ -198,21 +199,32 @@
 
   // ---------- test ----------
   function start(e, rows) {
-    test = { id: e.id, name: e.name, rows: rows, ans: rows.map(function () { return null }), cur: 0, max: 0, endAt: Date.now() + MINUTES * 60000, study: false, mixed: !!e.mixed }
+    test = { id: e.id, name: e.name, rows: rows, ans: rows.map(function () { return null }), cur: 0, max: 0, used: 0, study: false, mixed: !!e.mixed }
     persist(); runTest()
   }
-  function persist() { st.active = { id: test.id, name: test.name, rows: test.rows, ans: test.ans, cur: test.cur, max: test.max, left: test.left, endAt: test.endAt, study: test.study, mixed: test.mixed }; save(); syncProgress() }
-  function resume() { var a = st.active; test = { id: a.id, name: a.name, rows: a.rows, ans: a.ans, cur: a.cur, max: a.max || a.cur, left: a.left || {}, endAt: a.endAt, study: a.study, mixed: a.mixed }; runTest() }
+  function persist() { st.active = { id: test.id, name: test.name, rows: test.rows, ans: test.ans, cur: test.cur, max: test.max, left: test.left, used: test.used, study: test.study, mixed: test.mixed }; save(); syncProgress() }
+  function resume() { var a = st.active; test = { id: a.id, name: a.name, rows: a.rows, ans: a.ans, cur: a.cur, max: a.max || a.cur, left: a.left || {}, used: a.used != null ? a.used : Math.min(MINUTES * 60000 * 0.9, MINUTES * 60000 - Math.max(0, (a.endAt || 0) - Date.now())), study: a.study, mixed: a.mixed }; runTest() }
   function fmt(ms) { var s = Math.max(0, Math.round(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(function (x) { return (x < 10 ? '0' : '') + x }).join(':') }
+  function acct() { if (!test) return; var now = Date.now(), to = Math.min(now, act + IDLE_MS); if (to > lastTick) test.used = (test.used || 0) + (to - lastTick); lastTick = now }
+  function saveUsed() { if (test && st.active) { acct(); st.active.used = test.used; save() } }
+  ;['mousedown', 'mousemove', 'keydown', 'touchstart', 'scroll', 'click'].forEach(function (ev) { window.addEventListener(ev, function () { if (test) { acct(); act = Date.now() } }, { passive: true }) })
+  window.addEventListener('pagehide', saveUsed)
+  document.addEventListener('visibilitychange', function () { if (document.hidden) saveUsed() })
   function runTest() {
     setBar(test.name, 'test')
     var u = st.user.name.split(/\s+/), who = u.length > 1 ? u[u.length - 1] + ', ' + u.slice(0, -1).join(' ') : u[0]
     bar.innerHTML = '<button id="calcb" class="calcbtn" title="Calculator"><img src="calc.png" alt="calculator"></button><div class="bt">' + esc(test.name) + '<small>' + esc(who) + ' at ' + esc(st.user.school.replace(/\s*\(ON\)$/, '')) + '</small></div><img class="wifi" src="wifi.png" alt="">'
     $('#leg').innerHTML = legend()
-    topright.innerHTML = '<button id="minb" class="minb">-</button><div class="timer" id="timerbox"><span id="tm"></span><small>Time Remaining</small></div>'
+    topright.innerHTML = '<button id="minb" class="minb">-</button><div class="timer" id="timerbox"><span id="tm"></span><small id="tmlab">Time Remaining</small></div>'
     $('#minb').onclick = function () { var t = $('#timerbox'); t.style.visibility = t.style.visibility === 'hidden' ? 'visible' : 'hidden' }
     $('#calcb').onclick = toggleCalc
-    var tick = function () { var left = test.endAt - Date.now(); $('#tm').textContent = fmt(left); if (left <= 0) { clearInterval(timerId); submit(true) } }
+    act = lastTick = Date.now()
+    var n = 0
+    var tick = function () {
+      acct(); var rem = MINUTES * 60000 - test.used, tm = $('#tm'), lb = $('#tmlab')
+      if (rem >= 0) { tm.textContent = fmt(rem); tm.classList.remove('over'); lb.textContent = 'Time Remaining' } else { tm.textContent = '+' + fmt(-rem); tm.classList.add('over'); lb.textContent = 'Over time' }
+      if (++n % 10 === 0) saveUsed()
+    }
     clearInterval(timerId); timerId = setInterval(tick, 1000); tick()
     question()
   }
@@ -265,15 +277,15 @@
     main.querySelectorAll('[data-i]').forEach(function (a) { a.onclick = function () { go(+a.dataset.i) } })
   }
   function submit() {
-    clearInterval(timerId); closeCalc()
+    acct(); clearInterval(timerId); closeCalc()
     var score = 0
     test.rows.forEach(function (r, i) { if (test.ans[i] === r[3]) score++ })
-    var res = { id: test.id, name: test.name, ts: Date.now(), score: score, total: test.rows.length, ans: test.ans, rows: test.mixed ? test.rows : null, mixed: test.mixed }
+    var res = { id: test.id, name: test.name, ts: Date.now(), score: score, total: test.rows.length, ans: test.ans, rows: test.mixed ? test.rows : null, mixed: test.mixed, secs: Math.round(test.used / 1000) }
     st.results[test.id] = res
     var ex = examById(test.id), items = test.rows.map(function (r, i) { var ok = test.ans[i] === r[3]; return ok ? [r[5] || '', r[6] || '', r[7] || '', 1] : [r[5] || '', r[6] || '', r[7] || '', 0, r[0], r[1].slice(0, 140)] })
-    var rec = { exam_id: test.id, name: test.name, cluster: ex ? ex.cluster : 'Mixed', score: score, total: test.rows.length, seconds: Math.round((MINUTES * 60000 - (test.endAt - Date.now())) / 1000), ans: test.ans, items: items }
+    var rec = { exam_id: test.id, name: test.name, cluster: ex ? ex.cluster : 'Mixed', score: score, total: test.rows.length, seconds: Math.round(test.used / 1000), ans: test.ans, items: items }
     if (!st.hist) st.hist = []
-    st.hist.push({ exam_id: rec.exam_id, name: rec.name, cluster: rec.cluster, score: score, total: rec.total, ans: test.ans, items: items, ts: Date.now() })
+    st.hist.push({ exam_id: rec.exam_id, name: rec.name, cluster: rec.cluster, score: score, total: rec.total, ans: test.ans, items: items, ts: Date.now(), secs: Math.round(test.used / 1000) })
     rest('attempts', 'POST', rec).catch(function () { st.pending = (st.pending || []).concat([rec]); save() })
     clearProgress(test.id); st.active = null; save()
     results(res)
@@ -292,6 +304,7 @@
     var rows = res.rows || (rowsOf(res.id) || []), a = res.ans
     if (!rows.length) { var e = examById(res.id); if (e) return loadFile(e.file).then(function () { res.rows = null; results(res) }) }
     var html = '<p style="font-size:22px">Score: ' + res.score + ' / ' + res.total + ' (' + Math.round(100 * res.score / res.total) + '%)</p>' +
+      (res.secs != null ? '<p>Time taken: ' + fmt(res.secs * 1000) + (res.secs > MINUTES * 60 ? ' - <span class="red">' + fmt((res.secs - MINUTES * 60) * 1000) + ' over the ' + MINUTES + ' minute limit</span>' : '') + '</p>' : '') +
       '<div class="note"><b>PLEASE NOTE:</b><ul><li>Questions answered incorrectly have an asterisk (<span class="red">*</span>) to their left and are highlighted in <span class="red">RED</span>.</li>' +
       '<li>The correct answer(s) have a double asterisk (<b class="green">**</b>) to their right and are highlighted in <span class="green">GREEN</span>.</li></ul></div>'
     rows.forEach(function (r, i) { html += qBlock(r, a[i] == null ? -1 : a[i], (i + 1) + '.', true) })
@@ -341,7 +354,7 @@
   }
   // ---------- admin portal ----------
   var SCHOOL = 'A.B. Lucas S.S.'
-  var adm = { tab: 'overview', q: '', f: 'all', k: 'name', dir: 1, sel: {}, rows: [], view: [], ov: null, prog: [], groups: [], weak: null }
+  var adm = { tab: 'overview', q: '', f: 'all', k: 'name', dir: 1, sel: {}, rows: [], view: [], ov: null, prog: [], groups: [], pools: [], poolSel: '', weak: null, size: 3, pool: {}, poolInit: false, skipG: false, built: null }
   function demoOn() { try { return localStorage.getItem('decaweb.demo') === '1' } catch (e) { return false } }
   function setDemo(v) { try { localStorage.setItem('decaweb.demo', v ? '1' : '0') } catch (e) {} }
   function ago(ts) { if (!ts) return 'never'; var d = Math.floor((Date.now() - Date.parse(ts)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago' }
@@ -393,7 +406,7 @@
     adLoad().then(adDraw)
   }
   function adLoad() {
-    return Promise.all([rpc('admin_overview'), rpc('admin_students2'), rpc('admin_progress'), rpc('admin_groups')]).then(function (r) { adm.ov = r[0]; adm.rows = r[1].filter(function (s) { return !s.is_admin }); adm.prog = r[2] || []; adm.groups = r[3] || [] }).catch(function (e) { var c = $('#ad_c'); if (c) c.innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'network error') + '</div>'; throw e })
+    return Promise.all([rpc('admin_overview'), rpc('admin_students2'), rpc('admin_progress'), rpc('admin_groups')]).then(function (r) { adm.ov = r[0]; adm.rows = r[1].filter(function (s) { return !s.is_admin }); adm.prog = r[2] || []; var all = r[3] || []; adm.groups = all.filter(function (g) { return g.kind !== 'pool' }); adm.pools = all.filter(function (g) { return g.kind === 'pool' }) }).catch(function (e) { var c = $('#ad_c'); if (c) c.innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'network error') + '</div>'; throw e })
   }
   function adDraw() {
     if (!adm.ov) return
@@ -489,10 +502,11 @@
     var l = Object.keys(adm.sel).filter(function (e) { return adm.sel[e] }), b = $('#ad_bulk'); if (!b) return
     b.hidden = !l.length
     if (!l.length) return
-    b.innerHTML = '<b>' + l.length + ' selected</b><button class="ad-btn pri" id="b_grp">Create group</button><button class="ad-btn" id="b_cp">Copy emails</button><button class="ad-btn" id="b_pw">Reset password</button><button class="ad-btn danger" id="b_rm">Remove</button><button class="ad-btn" id="b_x">Clear</button>'
+    b.innerHTML = '<b>' + l.length + ' selected</b><button class="ad-btn pri" id="b_grp">Create group</button><button class="ad-btn" id="b_pool">Save as pool</button><button class="ad-btn" id="b_cp">Copy emails</button><button class="ad-btn" id="b_pw">Reset password</button><button class="ad-btn danger" id="b_rm">Remove</button><button class="ad-btn" id="b_x">Clear</button>'
     var each = function (fn) { return l.reduce(function (p, e) { return p.then(function () { return fn(e) }) }, Promise.resolve()) }
     $('#b_x').onclick = function () { adm.sel = {}; adTable() }
     $('#b_grp').onclick = function () { adGroupEdit(null, l) }
+    $('#b_pool').onclick = function () { adModal({ title: 'Save pool', text: l.length + ' student' + (l.length === 1 ? '' : 's') + ' will be saved so you can reuse them when building groups.', input: '', ok: 'Save pool' }).then(function (n) { if (!n || !n.trim()) return; rpc('admin_save_pool', { p_id: null, p_name: n, p_note: '', p_emails: l }).then(function () { return adLoad() }).then(function () { adm.sel = {}; adTable(); toast('Pool saved') }, function (e) { toast(e.msg) }) }) }
     $('#b_cp').onclick = function () { copyText(l.join(', ')).then(function () { toast('Emails copied') }) }
     $('#b_pw').onclick = function () { adModal({ title: 'Reset password for ' + l.length + ' student' + (l.length > 1 ? 's' : ''), text: 'They will sign in with this new password.', input: '48onDECA', ok: 'Reset password' }).then(function (p) { if (!p) return; each(function (e) { return rpc('admin_set_password', { p_email: e, p_password: p }) }).then(function () { toast('Password changed') }, function (e) { toast(e.msg) }) }) }
     $('#b_rm').onclick = function () { adModal({ title: 'Remove ' + l.length + ' student' + (l.length > 1 ? 's' : '') + '?', text: 'Their accounts and all saved tests will be deleted. This cannot be undone.', ok: 'Remove', danger: true }).then(function (y) { if (!y) return; each(function (e) { return rpc('admin_remove_student', { p_email: e }) }).then(function () { adm.sel = {}; return adLoad() }).then(adDraw).then(function () { toast('Removed') }, function (e) { toast(e.msg) }) }) }
@@ -575,23 +589,24 @@
   function adGroups() {
     var go = function () {
       var sug = suggest()
-      var html = '<div class="ad-row" style="margin-bottom:14px"><button class="ad-btn pri" id="g_new">New group</button></div>' +
+      var html = '<div id="gb"></div><div class="ad-row" style="margin:6px 0 14px"><button class="ad-btn pri" id="g_new">New group</button></div>' +
         '<div class="ad-ct" style="margin:6px 0 10px"><h2>Your groups</h2><span>' + adm.groups.length + '</span></div>' +
         (adm.groups.length ? '<div class="ad-grid g2">' + adm.groups.map(function (g, i) {
           var gw = groupWeak(g)
           return '<div class="ad-card"><div class="ad-ct"><h2>' + esc(g.name) + '</h2><span>' + g.members.length + ' student' + (g.members.length === 1 ? '' : 's') + '</span></div>' + (g.note ? '<p class="ad-note">' + esc(g.note) + '</p>' : '') +
             (gw.length ? '<div class="ad-row" style="margin-bottom:10px">' + gw.map(function (a) { return '<span class="ad-badge red" title="Group accuracy">' + esc(a.area) + ' ' + Math.round(a.acc * 100) + '%</span>' }).join('') + '</div>' : '') +
             '<div class="ad-chipset">' + (g.members.length ? g.members.map(function (m) { return '<a href="#" data-o="' + esc(m.email) + '">' + avatar(m.name) + '<span>' + esc(m.name) + '</span></a>' }).join('') : '<span class="mut">No members</span>') + '</div>' +
-            '<div class="ad-row" style="margin-top:12px"><button class="ad-btn" data-e="' + i + '">Edit</button><button class="ad-btn" data-c="' + i + '">Copy emails</button><button class="ad-btn danger" data-d="' + i + '">Delete</button></div></div>'
+            '<div class="ad-row" style="margin-top:12px"><button class="ad-btn" data-ge="' + i + '">Edit</button><button class="ad-btn" data-c="' + i + '">Copy emails</button><button class="ad-btn danger" data-d="' + i + '">Delete</button></div></div>'
         }).join('') + '</div>' : '<div class="ad-card"><div class="ad-empty">No groups yet. Create one, or use a suggestion below.</div></div>') +
         '<div class="ad-ct" style="margin:22px 0 10px"><h2>Suggested groups</h2><span>students with similar weaknesses</span></div>' +
         (sug.length ? '<div class="ad-grid g2">' + sug.map(function (s, i) {
           return '<div class="ad-card"><div class="ad-ct"><h2>' + esc(s.title) + '</h2><span class="ad-badge ' + (s.kind === 'Topic' ? 'amber' : 'blue') + '">' + s.kind + '</span></div><p class="ad-note">' + esc(s.note) + '</p><div class="ad-chipset">' + s.m.map(function (m) { return '<a href="#" data-o="' + esc(m.email) + '">' + avatar(m.name) + '<span>' + esc(m.name) + ' <small>' + Math.round(m.acc * 100) + '%</small></span></a>' }).join('') + '</div><div class="ad-row" style="margin-top:12px"><button class="ad-btn pri" data-s="' + i + '">Create group</button></div></div>'
         }).join('') + '</div>' : '<div class="ad-card"><div class="ad-empty">Not enough data yet. Suggestions appear once at least two students have finished tests and share a weak topic (under 70% with 5+ questions seen).</div></div>')
       $('#ad_c').innerHTML = html
+      adBuilder()
       main.querySelectorAll('[data-o]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); adOpen(a.dataset.o) } })
       $('#g_new').onclick = function () { adGroupEdit(null, []) }
-      main.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { var g = adm.groups[+b.dataset.e]; adGroupEdit(g, g.members.map(function (m) { return m.email })) } })
+      main.querySelectorAll('[data-ge]').forEach(function (b) { b.onclick = function () { var g = adm.groups[+b.dataset.ge]; adGroupEdit(g, g.members.map(function (m) { return m.email })) } })
       main.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { copyText(adm.groups[+b.dataset.c].members.map(function (m) { return m.email }).join(', ')).then(function () { toast('Emails copied') }) } })
       main.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { var g = adm.groups[+b.dataset.d]; adModal({ title: 'Delete "' + g.name + '"?', text: 'The students are not affected, only the group is removed.', ok: 'Delete group', danger: true }).then(function (y) { if (!y) return; rpc('admin_delete_group', { p_id: g.id }).then(adLoad).then(adDraw).then(function () { toast('Group deleted') }, function (e) { toast(e.msg) }) }) } })
       main.querySelectorAll('[data-s]').forEach(function (b) { b.onclick = function () { var s = sug[+b.dataset.s]; adGroupEdit(null, s.m.map(function (m) { return m.email }), s.title, s.note) } })
@@ -599,6 +614,118 @@
     if (adm.weak) return go()
     $('#ad_c').innerHTML = '<div class="ad-load">Working out who struggles with what...</div>'
     rpc('admin_weakness').then(function (w) { adm.weak = w; go() }).catch(function (e) { $('#ad_c').innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'error') + '</div>' })
+  }
+  // ----- group builder -----
+  function buildGroups(list, size) {
+    var areaSet = {}; list.forEach(function (w) { (w.areas || []).forEach(function (a) { areaSet[a.area] = 1 }) })
+    var A = Object.keys(areaSet), dim = Math.max(A.length, 1)
+    var vec = list.map(function (w) { var m = {}; (w.areas || []).forEach(function (a) { m[a.area] = a }); return A.map(function (k) { var a = m[k]; return a ? (a.wrong + 1) / (a.seen + 2) : .5 }) })
+    var D = function (i, j) { var s = 0; for (var k = 0; k < dim; k++) { var d = vec[i][k] - vec[j][k]; s += d * d } return Math.sqrt(s / dim) }
+    var left = list.map(function (_, i) { return i }), groups = []
+    var nearest = function (i, pool, n) { return pool.filter(function (j) { return j !== i }).sort(function (a, b) { return D(i, a) - D(i, b) }).slice(0, n) }
+    while (left.length) {
+      if (left.length < size) {
+        if (groups.length && !(left.length === size - 1 && size > 3)) { left.forEach(function (x) { var best = 0, bd = 9; groups.forEach(function (gg, gi) { var d = gg.reduce(function (q, j) { return q + D(x, j) }, 0) / gg.length; if (d < bd) { bd = d; best = gi } }); groups[best].push(x) }) } else groups.push(left.slice())
+        break
+      }
+      var seed = left[0], sb = 1e9
+      left.forEach(function (i) { var nn = nearest(i, left, size - 1), sc = nn.reduce(function (a, j) { return a + D(i, j) }, 0); if (sc < sb) { sb = sc; seed = i } })
+      var g = [seed].concat(nearest(seed, left, size - 1)); groups.push(g)
+      left = left.filter(function (i) { return g.indexOf(i) < 0 })
+    }
+    return groups.map(function (g) {
+      var tot = 0, c = 0; for (var i = 0; i < g.length; i++) for (var j = i + 1; j < g.length; j++) { tot += D(g[i], g[j]); c++ }
+      var agg = {}; g.forEach(function (i) { (list[i].areas || []).forEach(function (a) { var x = agg[a.area] = agg[a.area] || { seen: 0, wrong: 0 }; x.seen += a.seen; x.wrong += a.wrong }) })
+      var areas = Object.keys(agg).filter(function (k) { return agg[k].seen >= 4 }).map(function (k) { return { area: k, acc: (agg[k].seen - agg[k].wrong) / agg[k].seen } }).sort(function (a, b) { return a.acc - b.acc }).slice(0, 3)
+      return { members: g.map(function (i) { return list[i] }), areas: areas, match: c ? Math.round(100 * (1 - tot / c / .5)) : 100 }
+    })
+  }
+  function adBuilder() {
+    var W = adm.weak || [], el = $('#gb'); if (!el) return
+    if (!adm.poolInit) { adm.pool = {}; W.forEach(function (w) { adm.pool[w.email] = true }); adm.poolInit = true }
+    var ingroup = {}; adm.groups.forEach(function (g) { g.members.forEach(function (m) { ingroup[m.email] = 1 }) })
+    var hasW = {}; W.forEach(function (w) { hasW[w.email] = 1 })
+    var noData = adm.rows.filter(function (r) { return !hasW[r.email] })
+    el.innerHTML = '<div class="ad-card"><div class="ad-ct"><h2>Group builder</h2><span>match students with similar weaknesses</span></div><div class="ad-bgrid"><div>' +
+      '<div class="ad-lbl">Students per group</div><input type="number" id="gb_n" min="2" max="12" value="' + adm.size + '" class="ad-search" style="width:90px;margin-bottom:12px">' +
+      '<label class="ad-chk"><input type="checkbox" id="gb_skip"' + (adm.skipG ? ' checked' : '') + '> Skip students already in a group</label>' +
+      '<button class="ad-btn pri" id="gb_go" style="margin-top:12px">Build groups</button><p class="ad-note" id="gb_cnt" style="margin-top:10px"></p></div><div>' +
+      '<div class="ad-lbl">Pool <span class="mut">tick who to include</span></div><div class="ad-row" style="margin-bottom:8px"><select id="gb_sp" class="ad-search" style="width:210px"></select><button class="ad-btn" id="gb_sv">Save as pool</button><button class="ad-btn" id="gb_up" hidden>Update pool</button><button class="ad-btn danger" id="gb_dl" hidden>Delete pool</button></div><div class="ad-row" style="margin-bottom:8px"><input id="gb_q" class="ad-search" placeholder="Search" style="width:150px"><button class="ad-btn" id="gb_all">All</button><button class="ad-btn" id="gb_none">None</button><button class="ad-btn" id="gb_act">Active</button><button class="ad-btn" id="gb_inv">Invert</button></div><div class="ad-pick" id="gb_l"></div></div></div><div id="gb_res"></div></div>'
+    var inPool = function () { return W.filter(function (w) { return adm.pool[w.email] && !(adm.skipG && ingroup[w.email]) }) }
+    var cnt = function () { var n = inPool().length; $('#gb_cnt').textContent = n + ' student' + (n === 1 ? '' : 's') + ' in the pool' + (n >= adm.size ? ' - about ' + Math.max(1, Math.floor(n / adm.size)) + ' group' + (Math.floor(n / adm.size) === 1 ? '' : 's') : '') }
+    var vis = function () { var q = $('#gb_q').value.toLowerCase(); return W.filter(function (w) { return !q || (w.name + ' ' + w.email).toLowerCase().indexOf(q) >= 0 }) }
+    var draw = function () {
+      var v = vis()
+      $('#gb_l').innerHTML = v.map(function (w) { return '<label><input type="checkbox" data-e="' + esc(w.email) + '"' + (adm.pool[w.email] ? ' checked' : '') + '>' + avatar(w.name) + '<span>' + esc(w.name) + '<small>' + esc(w.email) + (ingroup[w.email] ? ' &middot; in a group' : '') + '</small></span></label>' }).join('') +
+        noData.map(function (r) { return '<label class="off"><input type="checkbox" disabled>' + avatar(r.name) + '<span>' + esc(r.name) + '<small>no finished tests yet</small></span></label>' }).join('')
+      $('#gb_l').querySelectorAll('input[data-e]').forEach(function (c) { c.onchange = function () { adm.pool[c.dataset.e] = c.checked; cnt() } })
+      cnt()
+    }
+    $('#gb_n').oninput = function () { var v = parseInt(this.value, 10); if (v >= 2 && v <= 12) { adm.size = v; cnt() } }
+    $('#gb_skip').onchange = function () { adm.skipG = this.checked; cnt() }
+    $('#gb_q').oninput = draw
+    $('#gb_all').onclick = function () { vis().forEach(function (w) { adm.pool[w.email] = true }); draw() }
+    $('#gb_none').onclick = function () { vis().forEach(function (w) { adm.pool[w.email] = false }); draw() }
+    $('#gb_inv').onclick = function () { vis().forEach(function (w) { adm.pool[w.email] = !adm.pool[w.email] }); draw() }
+    $('#gb_act').onclick = function () { var act = {}; adm.rows.forEach(function (r) { if (sStatus(r)[0] === 'Active') act[r.email] = 1 }); W.forEach(function (w) { adm.pool[w.email] = !!act[w.email] }); draw() }
+    $('#gb_go').onclick = function () {
+      var list = inPool(); if (list.length < 2) return toast('Pick at least 2 students for the pool')
+      adm.built = buildGroups(list, adm.size); showBuilt()
+    }
+    var showBuilt = function () {
+      var B = adm.built, r = $('#gb_res'); if (!B) return
+      r.innerHTML = '<div class="ad-ct" style="margin:18px 0 10px"><h2>' + B.length + ' group' + (B.length === 1 ? '' : 's') + ' of ' + adm.size + '</h2><button class="ad-btn pri" id="gb_saveall">Save all groups</button></div><div class="ad-grid g2">' + B.map(function (g, i) {
+        return '<div class="ad-card"><div class="ad-ct"><h2>Group ' + (i + 1) + (g.members.length !== adm.size ? ' <small class="mut">(' + g.members.length + ' students)</small>' : '') + '</h2><span class="ad-badge ' + (g.match >= 75 ? 'green' : g.match >= 55 ? 'amber' : 'gray') + '">' + g.match + '% match</span></div>' +
+          '<div class="ad-row" style="margin-bottom:10px">' + (g.areas.length ? g.areas.map(function (a) { return '<span class="ad-badge red">' + esc(a.area) + ' ' + Math.round(a.acc * 100) + '%</span>' }).join('') : '<span class="mut">Not enough shared data</span>') + '</div>' +
+          '<div class="ad-chipset">' + g.members.map(function (m) { var wk = weakOf(m)[0]; return '<a href="#" data-o="' + esc(m.email) + '">' + avatar(m.name) + '<span>' + esc(m.name) + (wk ? ' <small>' + esc(wk.area) + ' ' + Math.round(wk.acc * 100) + '%</small>' : '') + '</span></a>' }).join('') + '</div>' +
+          '<div class="ad-row" style="margin-top:12px"><button class="ad-btn" data-sv="' + i + '">Save group</button></div></div>'
+      }).join('') + '</div>'
+      r.querySelectorAll('[data-o]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); adOpen(a.dataset.o) } })
+      var nm = function (g, i) { return 'Group ' + (i + 1) + (g.areas[0] ? ': ' + g.areas[0].area : '') }
+      var nt = function (g) { return g.areas.length ? 'Weak in ' + g.areas.map(function (a) { return a.area }).join(', ') + '.' : '' }
+      r.querySelectorAll('[data-sv]').forEach(function (b) { b.onclick = function () { var g = B[+b.dataset.sv]; adGroupEdit(null, g.members.map(function (m) { return m.email }), nm(g, +b.dataset.sv), nt(g)) } })
+      $('#gb_saveall').onclick = function () {
+        adModal({ title: 'Save all ' + B.length + ' groups?', text: 'Each group is saved with a name you can edit later.', ok: 'Save all' }).then(function (y) {
+          if (!y) return
+          B.reduce(function (p, g, i) { return p.then(function () { return rpc('admin_save_group', { p_id: null, p_name: nm(g, i), p_note: nt(g), p_emails: g.members.map(function (m) { return m.email }) }) }) }, Promise.resolve()).then(adLoad).then(function () { adm.built = null; adDraw(); toast('Groups saved') }, function (e) { toast(e.msg) })
+        })
+      }
+    }
+    var sp = $('#gb_sp'), curPool = function () { return adm.pools.filter(function (p) { return String(p.id) === String(adm.poolSel) })[0] }
+    var fillSel = function () {
+      sp.innerHTML = '<option value="">Custom selection</option>' + adm.pools.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' (' + p.members.length + ')</option>' }).join('')
+      if (!curPool()) adm.poolSel = ''
+      sp.value = adm.poolSel; $('#gb_up').hidden = $('#gb_dl').hidden = !adm.poolSel
+    }
+    var ticked = function () { return W.filter(function (w) { return adm.pool[w.email] }).map(function (w) { return w.email }) }
+    sp.onchange = function () {
+      adm.poolSel = sp.value; $('#gb_up').hidden = $('#gb_dl').hidden = !adm.poolSel
+      var p = curPool(); if (!p) return
+      var m = {}; p.members.forEach(function (x) { m[x.email] = 1 })
+      W.forEach(function (w) { adm.pool[w.email] = !!m[w.email] })
+      var miss = p.members.filter(function (x) { return !hasW[x.email] }).length
+      draw(); if (miss) $('#gb_cnt').textContent += ' (' + miss + ' in "' + p.name + '" ' + (miss === 1 ? 'has' : 'have') + ' no finished tests yet)'
+    }
+    $('#gb_sv').onclick = function () {
+      var em = ticked(); if (!em.length) return toast('Tick some students first')
+      adModal({ title: 'Save pool', text: em.length + ' student' + (em.length === 1 ? '' : 's') + ' will be saved so you can reuse them.', input: '', ok: 'Save pool' }).then(function (n) {
+        if (!n || !n.trim()) return
+        rpc('admin_save_pool', { p_id: null, p_name: n, p_note: '', p_emails: em }).then(function (id) { adm.poolSel = String(id); return adLoad() }).then(function () { adBuilder(); toast('Pool saved') }, function (e) { toast(e.msg) })
+      })
+    }
+    $('#gb_up').onclick = function () {
+      var p = curPool(); if (!p) return; var em = ticked(); if (!em.length) return toast('Tick some students first')
+      rpc('admin_save_group', { p_id: p.id, p_name: p.name, p_note: p.note || '', p_emails: em }).then(adLoad).then(function () { adBuilder(); toast('Pool updated') }, function (e) { toast(e.msg) })
+    }
+    $('#gb_dl').onclick = function () {
+      var p = curPool(); if (!p) return
+      adModal({ title: 'Delete pool "' + p.name + '"?', text: 'The students are not affected, only the saved pool is removed.', ok: 'Delete pool', danger: true }).then(function (y) {
+        if (!y) return; adm.poolSel = ''
+        rpc('admin_delete_group', { p_id: p.id }).then(adLoad).then(function () { adBuilder(); toast('Pool deleted') }, function (e) { toast(e.msg) })
+      })
+    }
+    fillSel()
+    draw(); if (adm.built) showBuilt()
   }
   function adGroupEdit(g, emails, name, note) {
     var sel = {}; (emails || []).forEach(function (e) { sel[e] = 1 })
@@ -692,7 +819,7 @@
     var open = function (a, dl) {
       var ex = IDX.exams.filter(function (e) { return e.name === a.name })[0]
       if (!ex) { alert('This test is no longer in the question bank.'); return }
-      loadFile(ex.file).then(function () { var res = { id: ex.id, name: ex.name, ts: a.ts, score: a.score, total: a.total, ans: a.ans }; dl ? downloadReport(res, rowsOf(ex.id)) : results(res) })
+      loadFile(ex.file).then(function () { var res = { id: ex.id, name: ex.name, ts: a.ts, score: a.score, total: a.total, ans: a.ans, secs: a.secs }; dl ? downloadReport(res, rowsOf(ex.id)) : results(res) })
     }
     main.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { open(rev[+b.dataset.v], false) } })
     main.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { open(rev[+b.dataset.d], true) } })
@@ -753,7 +880,7 @@
     if (e) e.textContent = calc.op && calc.acc != null ? calc.acc + ' ' + sym[calc.op] : '\u00a0'
   }
 
-  window.addEventListener('beforeunload', function (ev) { if (test && test.endAt > Date.now()) { ev.preventDefault(); ev.returnValue = '' } })
+  window.addEventListener('beforeunload', function (ev) { if (test) { ev.preventDefault(); ev.returnValue = '' } })
   history.replaceState({ v: 'login' }, '')
   if (sess()) {
     main.innerHTML = '<p style="text-align:center;padding-top:80px">Loading...</p>'
