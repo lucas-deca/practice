@@ -237,5 +237,13 @@ body.admin button{font:inherit}
 .ad-chipset{display:flex;flex-wrap:wrap;gap:6px}.ad-chipset a{display:inline-flex;align-items:center;gap:6px;background:#f3f5fa;border-radius:99px;padding:3px 10px 3px 3px;color:#0f172a;text-decoration:none;font-weight:600;font-size:13px}.ad-chipset a:hover{background:#e6ecf8}
 .ad-chipset small{color:#64748b;font-weight:500}.ad-chipset .ad-av{width:26px;height:26px;font-size:10px}
 .ad-pick{max-height:260px;overflow:auto;border:1px solid #e8ecf4;border-radius:10px}.ad-pick label{display:flex;align-items:center;gap:10px;padding:7px 10px;cursor:pointer;border-bottom:1px solid #f0f2f7}.ad-pick label:hover{background:#f6f8fc}
-.ad-pick input{width:auto}.ad-pick span{flex:1}.ad-pick small{display:block;color:#64748b;font-size:12px}
+.ad-pick input{width:auto}.ad-pick span:not(.ad-av){flex:1}.ad-pick small{display:block;color:#64748b;font-size:12px}
 @media(max-width:980px){.ad-shell{flex-direction:column}.ad-side{width:100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}.ad-brand{padding:0 10px 0 0}.ad-side nav{display:flex;gap:4px}.ad-foot{margin:0 0 0 auto;border:0;padding:0;display:flex}.ad-main{padding:18px 14px}.ad-kpis{grid-template-columns:repeat(2,1fr)}.ad-grid.g2,.ad-grid.g3{grid-template-columns:1fr}.ad-donut{flex-direction:column;align-items:flex-start}}
+.ad-bgrid{display:grid;grid-template-columns:230px 1fr;gap:22px}
+.ad-lbl{font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px}
+.ad-seg{display:inline-flex;border:1px solid #d5dbe8;border-radius:10px;overflow:hidden;margin-bottom:12px}.ad-seg button{border:0;background:#fff;padding:9px 22px;font-weight:700;cursor:pointer;color:#475569}.ad-seg button.on{background:#2563eb;color:#fff}
+.ad-chk{display:flex;align-items:center;gap:8px;color:#475569;font-size:13px}.ad-chk input{width:auto}
+.ad-pick label.off{opacity:.5;cursor:default}
+@media(max-width:980px){.ad-bgrid{grid-template-columns:1fr}}
+
+.timer #tm.over{color:#d9534f}
