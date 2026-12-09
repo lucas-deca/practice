@@ -390,12 +390,57 @@
     overview: '<svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>',
     students: '<svg viewBox="0 0 24 24"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.3 5 8s1.3 3 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>',
     groups: '<svg viewBox="0 0 24 24"><path d="M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58A2.01 2.01 0 0 0 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85A6.95 6.95 0 0 0 20 14c-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3z"/></svg>',
+    adv: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 5 5.6.8-4 3.9.9 5.5L12 14.6 7.1 17.2l.9-5.5-4-3.9 5.6-.8z M5 20h14v2H5z"/></svg>',
     add: '<svg viewBox="0 0 24 24"><path d="M15 12c2.2 0 4-1.8 4-4s-1.8-4-4-4-4 1.8-4 4 1.8 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/></svg>'
+  }
+  var EVC = { ACT: 'Finance', PFN: 'Business Administration Core', PEN: 'Business Administration Core', PMCD: 'Business Administration Core', SLDA: 'Business Administration Core', JLDA: 'Business Administration Core', ASM: 'Marketing', BSM: 'Marketing', FMS: 'Marketing', MCS: 'Marketing', RMS: 'Marketing', STDM: 'Marketing', HRM: 'Business Management & Administration', HTDM: 'Hospitality & Tourism' }
+  var CLA = {"Business Administration Core":["Business Law","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing","Information Management","Operations","Professional Development"],"Business Management & Administration":["Operations","Strategic Management","Business Law","Communication Skills","Emotional Intelligence","Economics","Financial Analysis","Customer Relations","Human Resources","Marketing","Information Management","Professional Development","Knowledge Management","Project Management","Quality Management","Risk Management"],"Finance":["Business Law","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing","Information Management","Operations","Professional Development","Financial-Info Management","Risk Management"],"Hospitality & Tourism":["Business Law","Channel Management","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing-Info Management","Marketing","Market Planning","Information Management","Operations","Professional Development","Pricing","Product/Service Management","Promotion","Selling","Strategic Management"],"Marketing":["Business Law","Channel Management","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing-Info Management","Marketing","Market Planning","Information Management","Operations","Professional Development","Pricing","Product/Service Management","Promotion","Selling"]}
+  function evOf(email) { return (adm.ev || {})[email] || '' }
+  function evLine(email) { var e = evOf(email); return e ? esc(e) + ' &middot; ' + esc(EVC[e] || 'Unknown cluster') : '<span class="mut">No event set</span>' }
+  function advBuild(list, size) {
+    var MIN = 3, CUT = .75, st = [], nodata = []
+    list.forEach(function (r) {
+      var e = evOf(r.email), tested = CLA[EVC[e]] || [], w = (adm.weak || []).filter(function (x) { return x.email === r.email })[0], weak = {}
+      ;(w && w.areas || []).forEach(function (a) { if (tested.indexOf(a.area) < 0 || a.seen < MIN) return; var acc = (a.seen - a.wrong) / a.seen; if (acc < CUT) weak[a.area] = { acc: acc, seen: a.seen, def: (a.wrong + 1) / (a.seen + 2) } })
+      if (!e) nodata.push({ r: r, why: 'no event set' }); else if (!w) nodata.push({ r: r, why: 'no finished exams yet' }); else st.push({ r: r, weak: weak })
+    })
+    var left = st.slice(), groups = []
+    var cands = function (A, pool) { return pool.filter(function (s) { return s.weak[A] }).sort(function (a, b) { return b.weak[A].def - a.weak[A].def }) }
+    var areas = function (pool) { var o = {}; pool.forEach(function (s) { Object.keys(s.weak).forEach(function (k) { o[k] = 1 }) }); return Object.keys(o) }
+    var pick = function (n) { var best = null; areas(left).forEach(function (A) { var c = cands(A, left); if (c.length < n) return; var t = c.slice(0, n), sc = t.reduce(function (q, s) { return q + s.weak[A].def }, 0) / n; if (!best || sc > best.sc) best = { A: A, m: t, sc: sc } }); return best }
+    var b
+    while ((b = pick(size))) { groups.push({ area: b.A, m: b.m }); left = left.filter(function (s) { return b.m.indexOf(s) < 0 }) }
+    left = left.filter(function (s) { var g = groups.filter(function (g) { return s.weak[g.area] && g.m.length < size + 1 }).sort(function (x, y) { return s.weak[y.area].def - s.weak[x.area].def })[0]; if (g) { g.m.push(s); return false } return true })
+    while (size > 2 && (b = pick(2))) { groups.push({ area: b.A, m: b.m, small: true }); left = left.filter(function (s) { return b.m.indexOf(s) < 0 }) }
+    groups.forEach(function (g) { var se = 0, wr = 0; g.m.forEach(function (s) { var w = (adm.weak || []).filter(function (x) { return x.email === s.r.email })[0]; (w.areas || []).forEach(function (a) { if (a.area === g.area) { se += a.seen; wr += a.wrong } }) }); g.acc = se ? (se - wr) / se : 0 })
+    left.forEach(function (s) { nodata.push({ r: s.r, why: Object.keys(s.weak).length ? 'nobody shares their weak topic' : 'no weak topic on their exam (all 75%+)' }) })
+    return { groups: groups, out: nodata }
+  }
+  function adAdvanced() {
+    if (!adm.weak) { $('#ad_c').innerHTML = '<div class="ad-load">Working out who struggles with what...</div>'; return rpc('admin_weakness').then(function (w) { adm.weak = w; adAdvanced() }) }
+    adm.advN = adm.advN || 3
+    var pools = adm.pools || [], pool = adm.advP || ''
+    var list = adm.rows.filter(function (r) { if (!pool) return true; var p = pools.filter(function (x) { return String(x.id) === pool })[0]; return !p || p.members.some(function (m) { return m.email === r.email }) })
+    var res = advBuild(list, adm.advN)
+    adm.advRes = res
+    var mem = function (g) { return g.m.map(function (s) { var w = s.weak[g.area]; return '<a href="#" data-o="' + esc(s.r.email) + '" class="ad-advm">' + avatar(s.r.name) + '<div><b>' + esc(s.r.name) + '</b><small>' + evLine(s.r.email) + '</small></div><span class="ad-badge red">' + Math.round(w.acc * 100) + '%</span></a>' }).join('') }
+    $('#ad_c').innerHTML = '<div class="ad-card"><div class="ad-row" style="align-items:flex-end;gap:16px;flex-wrap:wrap"><label class="ad-lab">Group size<br><input type="number" id="av_n" min="2" max="12" value="' + adm.advN + '" style="width:80px"></label>' +
+      '<label class="ad-lab">Students<br><select id="av_p"><option value="">All students</option>' + pools.map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === pool ? ' selected' : '') + '>' + esc(p.name) + ' (' + p.members.length + ')</option>' }).join('') + '</select></label>' +
+      '<button class="ad-btn pri" id="av_go">Rebuild</button></div><p class="ad-note" style="margin-top:10px">Each group shares exactly one weak topic that is on every member\'s exam (based on their event\'s cluster). A topic counts as weak when the student scores under 75% on it with at least 3 questions seen.</p></div>' +
+      '<div class="ad-ct" style="margin:18px 0 10px"><h2>Groups</h2><span>' + res.groups.length + '</span></div>' +
+      (res.groups.length ? '<div class="ad-grid g2">' + res.groups.map(function (g, i) { return '<div class="ad-card"><div class="ad-ct"><h2>' + esc(g.area) + '</h2><span>' + g.m.length + ' students &middot; ' + Math.round(g.acc * 100) + '% together</span></div>' + (g.small ? '<p class="ad-note">Smaller group: not enough students share this topic for a full group.</p>' : '') + '<div class="ad-advl">' + mem(g) + '</div><div class="ad-row" style="margin-top:12px"><button class="ad-btn pri" data-av="' + i + '">Save as group</button><button class="ad-btn" data-ac="' + i + '">Copy emails</button></div></div>' }).join('') + '</div>' : '<div class="ad-card"><div class="ad-empty">No groups yet. Students need finished exams with a shared weak topic.</div></div>') +
+      (res.out.length ? '<div class="ad-ct" style="margin:22px 0 10px"><h2>Not placed</h2><span>' + res.out.length + '</span></div><div class="ad-card"><div class="ad-advl">' + res.out.map(function (o) { return '<a href="#" data-o="' + esc(o.r.email) + '" class="ad-advm">' + avatar(o.r.name) + '<div><b>' + esc(o.r.name) + '</b><small>' + evLine(o.r.email) + '</small></div><span class="mut" style="font-size:12px">' + esc(o.why) + '</span></a>' }).join('') + '</div></div>' : '')
+    $('#av_n').onchange = function () { adm.advN = Math.max(2, Math.min(12, +this.value || 3)); adAdvanced() }
+    $('#av_p').onchange = function () { adm.advP = this.value; adAdvanced() }
+    $('#av_go').onclick = function () { adm.advN = Math.max(2, Math.min(12, +$('#av_n').value || 3)); adAdvanced() }
+    main.querySelectorAll('[data-o]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); adOpen(a.dataset.o) } })
+    main.querySelectorAll('[data-av]').forEach(function (b) { b.onclick = function () { var g = res.groups[+b.dataset.av]; adGroupEdit(null, g.m.map(function (s) { return s.r.email }), g.area, 'Common weakness: ' + g.area) } })
+    main.querySelectorAll('[data-ac]').forEach(function (b) { b.onclick = function () { copyText(res.groups[+b.dataset.ac].m.map(function (s) { return s.r.email }).join(', ')).then(function () { toast('Emails copied') }) } })
   }
   function showAdmin(tab) {
     clearInterval(timerId); test = null; mark('admin'); setBar('Admin'); document.body.className = 'admin'; $('#leg').innerHTML = ''; topright.innerHTML = ''
     if (typeof tab === 'string') adm.tab = tab
-    var nav = [['overview', 'Overview'], ['students', 'Students'], ['groups', 'Groups'], ['add', 'Add students']]
+    var nav = [['overview', 'Overview'], ['students', 'Students'], ['groups', 'Groups'], ['adv', 'Advanced groups'], ['add', 'Add students']]
     h('<div class="ad-shell"><aside class="ad-side"><div class="ad-brand"><span class="ad-mark">D</span><div><b>DECA Practice</b><small>Admin</small></div></div><nav>' +
       nav.map(function (n) { return '<a href="#" data-t="' + n[0] + '">' + ICON[n[0]] + '<span>' + n[1] + '</span></a>' }).join('') + '</nav>' +
       '<div class="ad-foot"><a href="#" id="ad_stu">Student view</a><a href="#" id="ad_out">Log out</a></div></aside><section class="ad-main"><header class="ad-head"><div><h1 id="ad_h1"></h1><p id="ad_sub"></p></div><div><button class="ad-btn" id="ad_ref">Refresh</button></div></header><div id="ad_c"><div class="ad-load">Loading...</div></div></section></div>')
@@ -406,15 +451,15 @@
     adLoad().then(adDraw)
   }
   function adLoad() {
-    return Promise.all([rpc('admin_overview'), rpc('admin_students2'), rpc('admin_progress'), rpc('admin_groups')]).then(function (r) { adm.ov = r[0]; adm.rows = r[1].filter(function (s) { return !s.is_admin }); adm.prog = r[2] || []; var all = r[3] || []; adm.groups = all.filter(function (g) { return g.kind !== 'pool' }); adm.pools = all.filter(function (g) { return g.kind === 'pool' }) }).catch(function (e) { var c = $('#ad_c'); if (c) c.innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'network error') + '</div>'; throw e })
+    return Promise.all([rpc('admin_overview'), rpc('admin_students2'), rpc('admin_progress'), rpc('admin_groups'), rpc('admin_events')]).then(function (r) { adm.ev = {}; (r[4] || []).forEach(function (x) { adm.ev[x.email] = x.event || '' }); adm.ov = r[0]; adm.rows = r[1].filter(function (s) { return !s.is_admin }); adm.prog = r[2] || []; var all = r[3] || []; adm.groups = all.filter(function (g) { return g.kind !== 'pool' }); adm.pools = all.filter(function (g) { return g.kind === 'pool' }) }).catch(function (e) { var c = $('#ad_c'); if (c) c.innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'network error') + '</div>'; throw e })
   }
   function adDraw() {
     if (!adm.ov) return
-    var meta = { overview: ['Overview', 'How your students are doing across all practice exams'], students: ['Students', 'Everyone with an account, how active they are, and how they are scoring'], groups: ['Groups', 'Put students with similar weaknesses together so you can teach them together'], add: ['Add students', 'Create accounts so students can sign in and save their results'] }[adm.tab]
+    var meta = { overview: ['Overview', 'How your students are doing across all practice exams'], students: ['Students', 'Everyone with an account, how active they are, and how they are scoring'], groups: ['Groups', 'Put students with similar weaknesses together so you can teach them together'], adv: ['Advanced groups', 'Groups built around one shared weak topic that every member will actually be tested on'], add: ['Add students', 'Create accounts so students can sign in and save their results'] }[adm.tab]
     $('#ad_h1').textContent = meta[0]; $('#ad_sub').textContent = meta[1]
     main.querySelectorAll('[data-t]').forEach(function (a) { a.classList.toggle('on', a.dataset.t === adm.tab) })
     window.scrollTo(0, 0)
-    if (adm.tab === 'overview') adOverview(); else if (adm.tab === 'students') adStudents(); else if (adm.tab === 'groups') adGroups(); else adAdd()
+    if (adm.tab === 'overview') adOverview(); else if (adm.tab === 'students') adStudents(); else if (adm.tab === 'groups') adGroups(); else if (adm.tab === 'adv') adAdvanced(); else adAdd()
   }
   // charts
   function chDaily(d) {
@@ -531,7 +576,7 @@
     $('#ad_tbl').innerHTML = rows.length ? '<table class="ad-t big"><thead><tr><th class="c"><input type="checkbox" id="ad_all"' + (allOn ? ' checked' : '') + '></th>' + th('name', 'Student') + '<th>Status</th>' + th('exams', 'Exams completed') + th('avg', 'Average') + th('best', 'Best') + th('last_test', 'Last test') + th('last_sign_in', 'Last sign in') + '</tr></thead><tbody>' +
       rows.map(function (r, i) {
         var p = r.avg == null ? null : Math.round(r.avg)
-        return '<tr data-r="' + i + '"><td class="c"><input type="checkbox" data-s="' + i + '"' + (adm.sel[r.email] ? ' checked' : '') + '></td><td><div class="ad-who">' + avatar(r.name) + '<div><b>' + esc(r.name) + '</b><small>' + esc(r.email) + '</small></div></div></td><td>' + badge(r) + '</td><td>' + exCell(r) + '</td><td>' + (p == null ? '<span class="mut">-</span>' : '<div class="ad-mini"><div class="ad-mt"><i style="width:' + p + '%;background:' + (p >= 70 ? '#22c55e' : p >= 50 ? '#f59e0b' : '#ef4444') + '"></i></div><b>' + p + '%</b></div>') + '</td><td>' + (r.best == null ? '<span class="mut">-</span>' : Math.round(r.best) + '%') + '</td><td>' + (r.last_test ? ago(r.last_test) : '<span class="mut">never</span>') + '</td><td>' + (r.last_sign_in ? ago(r.last_sign_in) : '<span class="mut">never</span>') + '</td></tr>'
+        return '<tr data-r="' + i + '"><td class="c"><input type="checkbox" data-s="' + i + '"' + (adm.sel[r.email] ? ' checked' : '') + '></td><td><div class="ad-who">' + avatar(r.name) + '<div><b>' + esc(r.name) + '</b><small>' + esc(r.email) + '</small><small>' + evLine(r.email) + '</small></div></div></td><td>' + badge(r) + '</td><td>' + exCell(r) + '</td><td>' + (p == null ? '<span class="mut">-</span>' : '<div class="ad-mini"><div class="ad-mt"><i style="width:' + p + '%;background:' + (p >= 70 ? '#22c55e' : p >= 50 ? '#f59e0b' : '#ef4444') + '"></i></div><b>' + p + '%</b></div>') + '</td><td>' + (r.best == null ? '<span class="mut">-</span>' : Math.round(r.best) + '%') + '</td><td>' + (r.last_test ? ago(r.last_test) : '<span class="mut">never</span>') + '</td><td>' + (r.last_sign_in ? ago(r.last_sign_in) : '<span class="mut">never</span>') + '</td></tr>'
       }).join('') + '</tbody></table>' : '<div class="ad-empty pad">' + (adm.rows.length ? 'No students match.' : 'No students yet. Add some from the Add students tab.') + '</div>'
     var t = $('#ad_tbl')
     t.querySelectorAll('th[data-k]').forEach(function (h2) { h2.onclick = function () { if (adm.k === h2.dataset.k) adm.dir = -adm.dir; else { adm.k = h2.dataset.k; adm.dir = adm.k === 'name' ? 1 : -1 } adTable() } })
@@ -595,7 +640,7 @@
           var gw = groupWeak(g)
           return '<div class="ad-card"><div class="ad-ct"><h2>' + esc(g.name) + '</h2><span>' + g.members.length + ' student' + (g.members.length === 1 ? '' : 's') + '</span></div>' + (g.note ? '<p class="ad-note">' + esc(g.note) + '</p>' : '') +
             (gw.length ? '<div class="ad-row" style="margin-bottom:10px">' + gw.map(function (a) { return '<span class="ad-badge red" title="Group accuracy">' + esc(a.area) + ' ' + Math.round(a.acc * 100) + '%</span>' }).join('') + '</div>' : '') +
-            '<div class="ad-chipset">' + (g.members.length ? g.members.map(function (m) { return '<a href="#" data-o="' + esc(m.email) + '">' + avatar(m.name) + '<span>' + esc(m.name) + '</span></a>' }).join('') : '<span class="mut">No members</span>') + '</div>' +
+            '<div class="ad-chipset">' + (g.members.length ? g.members.map(function (m) { return '<a href="#" data-o="' + esc(m.email) + '">' + avatar(m.name) + '<span>' + esc(m.name) + ' <small>' + evLine(m.email) + '</small></span></a>' }).join('') : '<span class="mut">No members</span>') + '</div>' +
             '<div class="ad-row" style="margin-top:12px"><button class="ad-btn" data-ge="' + i + '">Edit</button><button class="ad-btn" data-c="' + i + '">Copy emails</button><button class="ad-btn danger" data-d="' + i + '">Delete</button></div></div>'
         }).join('') + '</div>' : '<div class="ad-card"><div class="ad-empty">No groups yet. Create one, or use a suggestion below.</div></div>') +
         '<div class="ad-ct" style="margin:22px 0 10px"><h2>Suggested groups</h2><span>students with similar weaknesses</span></div>' +
