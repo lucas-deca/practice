@@ -395,6 +395,8 @@
   }
   var EVC = { ACT: 'Finance', PFN: 'Business Administration Core', PEN: 'Business Administration Core', PMCD: 'Business Administration Core', SLDA: 'Business Administration Core', JLDA: 'Business Administration Core', ASM: 'Marketing', BSM: 'Marketing', FMS: 'Marketing', MCS: 'Marketing', RMS: 'Marketing', STDM: 'Marketing', HRM: 'Business Management & Administration', HTDM: 'Hospitality & Tourism' }
   var CLA = {"Business Administration Core":["Business Law","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing","Information Management","Operations","Professional Development"],"Business Management & Administration":["Operations","Strategic Management","Business Law","Communication Skills","Emotional Intelligence","Economics","Financial Analysis","Customer Relations","Human Resources","Marketing","Information Management","Professional Development","Knowledge Management","Project Management","Quality Management","Risk Management"],"Finance":["Business Law","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing","Information Management","Operations","Professional Development","Financial-Info Management","Risk Management"],"Hospitality & Tourism":["Business Law","Channel Management","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing-Info Management","Marketing","Market Planning","Information Management","Operations","Professional Development","Pricing","Product/Service Management","Promotion","Selling","Strategic Management"],"Marketing":["Business Law","Channel Management","Communication Skills","Customer Relations","Economics","Emotional Intelligence","Financial Analysis","Human Resources","Marketing-Info Management","Marketing","Market Planning","Information Management","Operations","Professional Development","Pricing","Product/Service Management","Promotion","Selling"]}
+  var PRIO = ['Financial Analysis', 'Channel Management', 'Operations', 'Strategic Management']
+  function accOf(email, area) { var w = (adm.weak || []).filter(function (x) { return x.email === email })[0], a = w && (w.areas || []).filter(function (x) { return x.area === area })[0]; return a && a.seen ? (a.seen - a.wrong) / a.seen : null }
   function evOf(email) { return (adm.ev || {})[email] || '' }
   function evLine(email) { var e = evOf(email); return e ? esc(e) + ' &middot; ' + esc(EVC[e] || 'Unknown cluster') : '<span class="mut">No event set</span>' }
   function advBuild(list, size) {
@@ -407,35 +409,64 @@
     var left = st.slice(), groups = []
     var cands = function (A, pool) { return pool.filter(function (s) { return s.weak[A] }).sort(function (a, b) { return b.weak[A].def - a.weak[A].def }) }
     var areas = function (pool) { var o = {}; pool.forEach(function (s) { Object.keys(s.weak).forEach(function (k) { o[k] = 1 }) }); return Object.keys(o) }
-    var pick = function (n) { var best = null; areas(left).forEach(function (A) { var c = cands(A, left); if (c.length < n) return; var t = c.slice(0, n), sc = t.reduce(function (q, s) { return q + s.weak[A].def }, 0) / n; if (!best || sc > best.sc) best = { A: A, m: t, sc: sc } }); return best }
+    var pick = function (n) { var best = null; areas(left).sort(function (a, b) { return (PRIO.indexOf(a) < 0) - (PRIO.indexOf(b) < 0) }).forEach(function (A) { if (best && best.p && PRIO.indexOf(A) < 0) return; var c = cands(A, left); if (c.length < n) return; var t = c.slice(0, n), sc = t.reduce(function (q, s) { return q + s.weak[A].def }, 0) / n; if (!best || sc > best.sc) best = { A: A, m: t, sc: sc, p: PRIO.indexOf(A) >= 0 } }); return best }
     var b
     while ((b = pick(size))) { groups.push({ area: b.A, m: b.m }); left = left.filter(function (s) { return b.m.indexOf(s) < 0 }) }
-    left = left.filter(function (s) { var g = groups.filter(function (g) { return s.weak[g.area] && g.m.length < size + 1 }).sort(function (x, y) { return s.weak[y.area].def - s.weak[x.area].def })[0]; if (g) { g.m.push(s); return false } return true })
+    left = left.filter(function (s) { var g = groups.filter(function (g) { return s.weak[g.area] && g.m.length < size + 1 }).sort(function (x, y) { return (PRIO.indexOf(x.area) < 0) - (PRIO.indexOf(y.area) < 0) || s.weak[y.area].def - s.weak[x.area].def })[0]; if (g) { g.m.push(s); return false } return true })
     while (size > 2 && (b = pick(2))) { groups.push({ area: b.A, m: b.m, small: true }); left = left.filter(function (s) { return b.m.indexOf(s) < 0 }) }
     groups.forEach(function (g) { var se = 0, wr = 0; g.m.forEach(function (s) { var w = (adm.weak || []).filter(function (x) { return x.email === s.r.email })[0]; (w.areas || []).forEach(function (a) { if (a.area === g.area) { se += a.seen; wr += a.wrong } }) }); g.acc = se ? (se - wr) / se : 0 })
     left.forEach(function (s) { nodata.push({ r: s.r, why: Object.keys(s.weak).length ? 'nobody shares their weak topic' : 'no weak topic on their exam (all 75%+)' }) })
     return { groups: groups, out: nodata }
   }
-  function adAdvanced() {
-    if (!adm.weak) { $('#ad_c').innerHTML = '<div class="ad-load">Working out who struggles with what...</div>'; return rpc('admin_weakness').then(function (w) { adm.weak = w; adAdvanced() }) }
+  function adAdvanced(rebuild) {
+    if (!adm.weak) { $('#ad_c').innerHTML = '<div class="ad-load">Working out who struggles with what...</div>'; return rpc('admin_weakness').then(function (w) { adm.weak = w; adAdvanced(true) }) }
     adm.advN = adm.advN || 3
     var pools = adm.pools || [], pool = adm.advP || ''
-    var list = adm.rows.filter(function (r) { if (!pool) return true; var p = pools.filter(function (x) { return String(x.id) === pool })[0]; return !p || p.members.some(function (m) { return m.email === r.email }) })
-    var res = advBuild(list, adm.advN)
-    adm.advRes = res
-    var mem = function (g) { return g.m.map(function (s) { var w = s.weak[g.area]; return '<a href="#" data-o="' + esc(s.r.email) + '" class="ad-advm">' + avatar(s.r.name) + '<div><b>' + esc(s.r.name) + '</b><small>' + evLine(s.r.email) + '</small></div><span class="ad-badge red">' + Math.round(w.acc * 100) + '%</span></a>' }).join('') }
+    if (rebuild || !adm.advRes) {
+      var list = adm.rows.filter(function (r) { if (!pool) return true; var p = pools.filter(function (x) { return String(x.id) === pool })[0]; return !p || p.members.some(function (m) { return m.email === r.email }) })
+      adm.advRes = advBuild(list, adm.advN)
+    }
+    var res = adm.advRes
+    res.groups.forEach(function (g) { var se = 0, wr = 0; g.m.forEach(function (s) { var w = (adm.weak || []).filter(function (x) { return x.email === s.r.email })[0]; (w && w.areas || []).forEach(function (a) { if (a.area === g.area) { se += a.seen; wr += a.wrong } }) }); g.acc = se ? (se - wr) / se : null })
+    var pct = function (email, area) { var a = accOf(email, area); return a == null ? '<span class="ad-badge">no data</span>' : '<span class="ad-badge ' + (a < .75 ? 'red' : 'green') + '">' + Math.round(a * 100) + '%</span>' }
+    var notTested = function (email, area) { return (CLA[EVC[evOf(email)]] || []).indexOf(area) < 0 }
+    var mem = function (g, gi) { return g.m.map(function (s, mi) { return '<div class="ad-advm">' + avatar(s.r.name) + '<div><a href="#" data-o="' + esc(s.r.email) + '"><b>' + esc(s.r.name) + '</b></a><small>' + evLine(s.r.email) + (notTested(s.r.email, g.area) ? ' &middot; <span style="color:#d97706">not on their exam</span>' : '') + '</small></div>' + pct(s.r.email, g.area) + '<button class="ad-x" title="Remove from group" data-rm="' + gi + ':' + mi + '">&times;</button></div>' }).join('') }
+    var opts = res.groups.map(function (g, i) { return '<option value="' + i + '">' + esc(g.area) + ' (' + g.m.length + ')</option>' }).join('')
     $('#ad_c').innerHTML = '<div class="ad-card"><div class="ad-row" style="align-items:flex-end;gap:16px;flex-wrap:wrap"><label class="ad-lab">Group size<br><input type="number" id="av_n" min="2" max="12" value="' + adm.advN + '" style="width:80px"></label>' +
       '<label class="ad-lab">Students<br><select id="av_p"><option value="">All students</option>' + pools.map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === pool ? ' selected' : '') + '>' + esc(p.name) + ' (' + p.members.length + ')</option>' }).join('') + '</select></label>' +
-      '<button class="ad-btn pri" id="av_go">Rebuild</button></div><p class="ad-note" style="margin-top:10px">Each group shares exactly one weak topic that is on every member\'s exam (based on their event\'s cluster). A topic counts as weak when the student scores under 75% on it with at least 3 questions seen.</p></div>' +
+      '<button class="ad-btn pri" id="av_go">Rebuild</button><button class="ad-btn" id="av_new">New group</button></div><p class="ad-note" style="margin-top:10px">Each group shares exactly one weak topic that is on every member\'s exam (based on their event\'s cluster). A topic counts as weak when the student scores under 75% on it with at least 3 questions seen. Priority topics come first when possible: ' + PRIO.join(', ') + '. Rebuild clears manual changes.</p></div>' +
       '<div class="ad-ct" style="margin:18px 0 10px"><h2>Groups</h2><span>' + res.groups.length + '</span></div>' +
-      (res.groups.length ? '<div class="ad-grid g2">' + res.groups.map(function (g, i) { return '<div class="ad-card"><div class="ad-ct"><h2>' + esc(g.area) + '</h2><span>' + g.m.length + ' students &middot; ' + Math.round(g.acc * 100) + '% together</span></div>' + (g.small ? '<p class="ad-note">Smaller group: not enough students share this topic for a full group.</p>' : '') + '<div class="ad-advl">' + mem(g) + '</div><div class="ad-row" style="margin-top:12px"><button class="ad-btn pri" data-av="' + i + '">Save as group</button><button class="ad-btn" data-ac="' + i + '">Copy emails</button></div></div>' }).join('') + '</div>' : '<div class="ad-card"><div class="ad-empty">No groups yet. Students need finished exams with a shared weak topic.</div></div>') +
-      (res.out.length ? '<div class="ad-ct" style="margin:22px 0 10px"><h2>Not placed</h2><span>' + res.out.length + '</span></div><div class="ad-card"><div class="ad-advl">' + res.out.map(function (o) { return '<a href="#" data-o="' + esc(o.r.email) + '" class="ad-advm">' + avatar(o.r.name) + '<div><b>' + esc(o.r.name) + '</b><small>' + evLine(o.r.email) + '</small></div><span class="mut" style="font-size:12px">' + esc(o.why) + '</span></a>' }).join('') + '</div></div>' : '')
-    $('#av_n').onchange = function () { adm.advN = Math.max(2, Math.min(12, +this.value || 3)); adAdvanced() }
-    $('#av_p').onchange = function () { adm.advP = this.value; adAdvanced() }
-    $('#av_go').onclick = function () { adm.advN = Math.max(2, Math.min(12, +$('#av_n').value || 3)); adAdvanced() }
+      (res.groups.length ? '<div class="ad-grid g2">' + res.groups.map(function (g, i) { return '<div class="ad-card"><div class="ad-ct"><h2>' + esc(g.area) + (PRIO.indexOf(g.area) >= 0 ? ' <span class="ad-badge blue">Priority</span>' : '') + (g.manual ? ' <span class="ad-badge">Manual</span>' : '') + '</h2><span>' + g.m.length + ' student' + (g.m.length === 1 ? '' : 's') + (g.acc != null ? ' &middot; ' + Math.round(g.acc * 100) + '% together' : '') + '</span></div>' + (g.small ? '<p class="ad-note">Smaller group: not enough students share this topic for a full group.</p>' : '') + '<div class="ad-advl">' + (g.m.length ? mem(g, i) : '<span class="mut">No members yet. Add students from Not placed below.</span>') + '</div><div class="ad-row" style="margin-top:12px"><button class="ad-btn pri" data-av="' + i + '">Save as group</button><button class="ad-btn" data-ac="' + i + '">Copy emails</button><button class="ad-btn danger" data-ad="' + i + '">Remove group</button></div></div>' }).join('') + '</div>' : '<div class="ad-card"><div class="ad-empty">No groups yet. Students need finished exams with a shared weak topic, or click New group.</div></div>') +
+      (res.out.length ? '<div class="ad-ct" style="margin:22px 0 10px"><h2>Not placed</h2><span>' + res.out.length + '</span></div><div class="ad-card"><div class="ad-advl">' + res.out.map(function (o, oi) { return '<div class="ad-advm">' + avatar(o.r.name) + '<div><a href="#" data-o="' + esc(o.r.email) + '"><b>' + esc(o.r.name) + '</b></a><small>' + evLine(o.r.email) + ' &middot; ' + esc(o.why) + '</small></div>' + (res.groups.length ? '<select data-to="' + oi + '"><option value="">Add to group...</option>' + opts + '</select>' : '') + '</div>' }).join('') + '</div></div>' : '')
+    var draw = function () { adAdvanced() }
+    $('#av_n').onchange = function () { adm.advN = Math.max(2, Math.min(12, +this.value || 3)); adAdvanced(true) }
+    $('#av_p').onchange = function () { adm.advP = this.value; adAdvanced(true) }
+    $('#av_go').onclick = function () { adm.advN = Math.max(2, Math.min(12, +$('#av_n').value || 3)); adAdvanced(true) }
+    $('#av_new').onclick = function () { advNew(res, draw) }
     main.querySelectorAll('[data-o]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); adOpen(a.dataset.o) } })
+    main.querySelectorAll('[data-to]').forEach(function (sel) { sel.onchange = function () { if (sel.value === '') return; var o = res.out.splice(+sel.dataset.to, 1)[0], g = res.groups[+sel.value]; g.m.push({ r: o.r, weak: {}, why: o.why }); toast(o.r.name + ' added to ' + g.area); draw() } })
+    main.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { var p = b.dataset.rm.split(':'), g = res.groups[+p[0]], s = g.m.splice(+p[1], 1)[0]; res.out.push({ r: s.r, why: s.why || 'removed from ' + g.area }); draw() } })
+    main.querySelectorAll('[data-ad]').forEach(function (b) { b.onclick = function () { var g = res.groups.splice(+b.dataset.ad, 1)[0]; g.m.forEach(function (s) { res.out.push({ r: s.r, why: s.why || 'group removed' }) }); draw() } })
     main.querySelectorAll('[data-av]').forEach(function (b) { b.onclick = function () { var g = res.groups[+b.dataset.av]; adGroupEdit(null, g.m.map(function (s) { return s.r.email }), g.area, 'Common weakness: ' + g.area) } })
     main.querySelectorAll('[data-ac]').forEach(function (b) { b.onclick = function () { copyText(res.groups[+b.dataset.ac].m.map(function (s) { return s.r.email }).join(', ')).then(function () { toast('Emails copied') }) } })
+  }
+  function advNew(res, done) {
+    var all = {}; Object.keys(CLA).forEach(function (c) { CLA[c].forEach(function (a) { all[a] = 1 }) })
+    var topics = Object.keys(all).sort(function (a, b) { return (PRIO.indexOf(a) < 0) - (PRIO.indexOf(b) < 0) || a.localeCompare(b) })
+    var m = document.createElement('div'); m.className = 'ad-modal'
+    m.innerHTML = '<div class="ad-dlg"><h3>New group</h3><label class="ad-lab">Common weakness<br><select id="nw_t" style="width:100%">' + topics.map(function (t) { return '<option>' + esc(t) + '</option>' }).join('') + '</select></label>' +
+      '<p class="ad-note" style="margin:12px 0 6px">Students not placed yet (you can also add them later):</p><div class="ad-advl" id="nw_l" style="max-height:300px;overflow:auto"></div>' +
+      '<div class="ad-act"><button class="ad-btn" id="nw_no">Cancel</button><button class="ad-btn pri" id="nw_ok">Create group</button></div></div>'
+    shell().appendChild(m)
+    var list = function () { var t = $('#nw_t').value; $('#nw_l').innerHTML = res.out.length ? res.out.map(function (o, i) { var a = accOf(o.r.email, t), nt = (CLA[EVC[evOf(o.r.email)]] || []).indexOf(t) < 0; return '<label class="ad-advm"><input type="checkbox" data-nw="' + i + '">' + avatar(o.r.name) + '<div><b>' + esc(o.r.name) + '</b><small>' + evLine(o.r.email) + (nt ? ' &middot; <span style="color:#d97706">not on their exam</span>' : '') + '</small></div><span class="ad-badge">' + (a == null ? 'no data' : Math.round(a * 100) + '%') + '</span></label>' }).join('') : '<span class="mut">Everyone is already in a group.</span>' }
+    list(); $('#nw_t').onchange = list
+    $('#nw_no').onclick = function () { m.remove() }
+    $('#nw_ok').onclick = function () {
+      var picked = [].slice.call(m.querySelectorAll('[data-nw]:checked')).map(function (c) { return +c.dataset.nw }).sort(function (a, b) { return b - a })
+      var g = { area: $('#nw_t').value, m: [], manual: true }
+      picked.forEach(function (i) { var o = res.out.splice(i, 1)[0]; g.m.unshift({ r: o.r, weak: {}, why: o.why }) })
+      res.groups.push(g); m.remove(); toast('Group created'); done()
+    }
   }
   function showAdmin(tab) {
     clearInterval(timerId); test = null; mark('admin'); setBar('Admin'); document.body.className = 'admin'; $('#leg').innerHTML = ''; topright.innerHTML = ''
