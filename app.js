@@ -193,7 +193,7 @@
   function instructions(e) {
     var mins = e.mins || MINUTES
     setBar(e.name); topright.innerHTML = ''; if (!e.mixed) mark('instr', e.id)
-    h('<div class="box"><h3>' + (e.drill ? 'Drill Instructions' : 'Test Instructions') + '</h3><div class="body">' + (e.drill ? 'This is a short study drill (' + e.rows.length + ' questions). It is saved on this device only and does not count as an exam. ' : '') + 'You will have ' + mins + ' minutes to complete the test. The timer pauses if you are inactive for 3 minutes. If time runs out you can keep going, and the extra time is shown on your results.</div></div>' +
+    h('<div class="box"><h3>' + (e.drill ? 'Quiz Instructions' : 'Test Instructions') + '</h3><div class="body">' + (e.drill ? 'This is a short study quiz (' + e.rows.length + ' questions). It is saved on this device only and does not count as an exam. ' : '') + 'You will have ' + mins + ' minutes to complete the test. The timer pauses if you are inactive for 3 minutes. If time runs out you can keep going, and the extra time is shown on your results.</div></div>' +
       '<div class="box" style="width:520px;max-width:100%;margin:12px auto"><h3>Start Test</h3><div class="body"><p style="text-align:center">Once you click on the START TEST button, the timer will be started!</p>' +
       '<div style="text-align:center"><button id="go" style="padding:8px 14px"><b>START TEST</b></button></div></div></div>' +
       '<p><a href="#" id="back">Back to Test List</a></p>')
@@ -326,10 +326,10 @@
     if (mk.length) {
       mk.sort(function (x, y) { return mp[y].n - mp[x].n })
       html += '<div class="sc-res"><b>Study what you missed</b><div class="sc-chips">' + mk.slice(0, 12).map(function (k) { return '<a href="#" data-pi="' + esc(k) + '" title="' + esc(mp[k].t) + '">' + esc(k) + (mp[k].t ? ' - ' + esc(mp[k].t.length > 48 ? mp[k].t.slice(0, 46) + '...' : mp[k].t) : '') + ' <span>' + mp[k].n + '</span></a>' }).join('') + '</div>' +
-        '<button class="sc-btn pri" id="rs_drill">Drill the PIs I missed (15 questions)</button> <button class="sc-btn" id="rs_sc">Open PI Study Center</button></div>'
+        '<button class="sc-btn pri" id="rs_drill">Quiz me on the PIs I missed (15 questions)</button> <button class="sc-btn" id="rs_sc">Open PI Study Center</button></div>'
     }
     rows.forEach(function (r, i) { html += qBlock(r, a[i] == null ? -1 : a[i], (i + 1) + '.', true) })
-    html += '<p><button id="dl">Download Report</button> <button id="retake">' + (res.drill ? 'Drill again' : 'Retake') + '</button>' + (res.drill ? ' <button id="rs_back">Back to Study Center</button>' : '') + '</p>'
+    html += '<p><button id="dl">Download Report</button> <button id="retake">' + (res.drill ? 'Quiz again' : 'Retake') + '</button>' + (res.drill ? ' <button id="rs_back">Back to Study Center</button>' : '') + '</p>'
     h(html)
     main.querySelectorAll('[data-pi]').forEach(function (x) { x.onclick = function (ev) { ev.preventDefault(); showPI(x.dataset.pi) } })
     if ($('#rs_sc')) $('#rs_sc').onclick = showStudy
@@ -1008,7 +1008,7 @@
     ensureBank().then(function () {
       var P = piStats().filter(function (p) { return codes.indexOf(p.code) >= 0 }), rows = weakMix(P, n)
       if (rows.length < 3) { if (btn) { btn.disabled = false; btn.textContent = 'Try again' } alert('Not enough questions in the bank for these PIs yet.'); return }
-      startDrill('PI Drill: ' + (P.length === 1 ? P[0].code : P.length + ' PIs'), rows)
+      startDrill('PI Quiz: ' + (P.length === 1 ? P[0].code : P.length + ' PIs'), rows)
     }, function (er) { if (btn) btn.disabled = false; alert(er.message) })
   }
   function dots(p, n) { return p.e.slice(-n).map(function (x) { return '<i class="sc-d ' + (x.ok ? 'ok' : 'no') + '" title="' + new Date(x.ts).toLocaleDateString() + (x.drill ? ' (drill)' : '') + '"></i>' }).join('') }
@@ -1029,21 +1029,21 @@
     topright.innerHTML = '<button id="home">Test list</button> <button id="acct2">My Account</button>'
     $('#home').onclick = showList; $('#acct2').onclick = showAccount
     var P = piStats().filter(function (p) { return p.wrong > 0 })
-    if (!P.length) { h('<div class="box"><h3>PI Study Center</h3><div class="body">' + ((st.hist || []).length ? 'You have not missed any performance indicators yet. Nice work!' : 'Finish a test and the performance indicators (PIs) you miss will show up here, with a study plan, flashcards and drills.') + '</div></div>'); return }
+    if (!P.length) { h('<div class="box"><h3>PI Study Center</h3><div class="body">' + ((st.hist || []).length ? 'You have not missed any performance indicators yet. Nice work!' : 'Finish a test and the performance indicators (PIs) you miss will show up here, with a study plan, flashcards and quizzes.') + '</div></div>'); return }
     var cnt = { Weak: 0, Improving: 0, Mastered: 0 }, due = P.filter(function (p) { return p.due })
     P.forEach(function (p) { cnt[p.status]++ })
     var plan = due.slice(0, 5)
     var html = '<div class="sc-kpis"><div class="sc-k"><span>Due for review</span><b>' + due.length + '</b></div><div class="sc-k"><span>Weak</span><b class="r">' + cnt.Weak + '</b></div><div class="sc-k"><span>Improving</span><b class="a">' + cnt.Improving + '</b></div><div class="sc-k"><span>Mastered</span><b class="g">' + cnt.Mastered + '</b></div></div>' +
-      '<div class="sc-act"><button class="sc-btn pri" data-n="10">Drill my weakest PIs (10)</button><button class="sc-btn pri" data-n="20">Drill (20)</button><button class="sc-btn" id="sc_dl">Download study sheet</button><span id="sc_st" class="sc-st"></span></div>' +
+      '<div class="sc-act"><button class="sc-btn pri" data-n="10">Quiz my weakest PIs (10)</button><button class="sc-btn pri" data-n="20">Quiz (20)</button><button class="sc-btn" id="sc_dl">Download study sheet</button><span id="sc_st" class="sc-st"></span></div>' +
       '<div class="box"><h3>Today\'s plan</h3><div class="body">' + (plan.length ? plan.map(function (p) {
         return '<div class="sc-plan"><div class="sc-pt"><div>' + piHead(p) + '</div><small>' + esc(p.area || '') + ' &middot; missed ' + p.wrong + ' of ' + p.seen + ' &middot; last seen ' + agoD(p.days) + '</small></div><div class="sc-dots">' + dots(p, 8) + '</div>' + sBadge(p.status) +
-          '<button class="sc-btn" data-s="' + esc(p.code) + '">Study</button><button class="sc-btn pri" data-d="' + esc(p.code) + '">Drill</button></div>'
+          '<button class="sc-btn" data-s="' + esc(p.code) + '">Study</button><button class="sc-btn pri" data-d="' + esc(p.code) + '">Quiz</button></div>'
       }).join('') : 'Nothing is due right now. Weak PIs come back after 1 day, then 3, then 14 as you answer them correctly.') + '</div></div>' +
       '<div class="box"><h3>All PIs you have missed</h3><div class="body"><div class="sc-tool"><input id="sc_q" placeholder="Search PI or topic" value="' + esc(scf.q) + '"><div class="sc-chips" id="sc_f">' +
       [['due', 'Due'], ['all', 'All'], ['Weak', 'Weak'], ['Improving', 'Improving'], ['Mastered', 'Mastered']].map(function (c) { return '<a href="#" data-f="' + c[0] + '" class="' + (scf.f === c[0] ? 'on' : '') + '">' + c[1] + '</a>' }).join('') + '</div></div><div id="sc_tb"></div></div></div>'
     h(html)
     var say = function (t) { $('#sc_st').textContent = t || '' }
-    var weak = function (n) { say('Loading questions...'); ensureBank().then(function () { var rows = weakMix(P, n); if (rows.length < 3) { say(''); return alert('Not enough questions in the bank for these PIs yet.') } startDrill('PI Drill: weakest PIs', rows) }, function (er) { say(''); alert(er.message) }) }
+    var weak = function (n) { say('Loading questions...'); ensureBank().then(function () { var rows = weakMix(P, n); if (rows.length < 3) { say(''); return alert('Not enough questions in the bank for these PIs yet.') } startDrill('PI Quiz: weakest PIs', rows) }, function (er) { say(''); alert(er.message) }) }
     main.querySelectorAll('[data-n]').forEach(function (b) { b.onclick = function () { weak(+b.dataset.n) } })
     $('#sc_dl').onclick = function () { say('Building study sheet...'); ensureBank().then(function () { studySheet(P.filter(function (p) { return p.status !== 'Mastered' }).slice(0, 10)); say('') }, function (er) { say(''); alert(er.message) }) }
     main.querySelectorAll('[data-s]').forEach(function (b) { b.onclick = function () { showPI(b.dataset.s) } })
@@ -1077,9 +1077,9 @@
       '<div class="sc-kpis"><div class="sc-k"><span>Missed</span><b class="r">' + P.wrong + '</b></div><div class="sc-k"><span>Seen</span><b>' + P.seen + '</b></div><div class="sc-k"><span>Accuracy</span><b>' + Math.round(P.acc * 100) + '%</b></div><div class="sc-k"><span>Right in a row</span><b>' + P.streak + '</b></div></div>' +
       '<p>History: <span class="sc-dots">' + dots(P, 20) + '</span> <small>(oldest to newest; green = right, red = missed)</small></p>' +
       (next === '' ? '' : '<p>' + (P.status === 'Mastered' ? 'Mastered - quick refresher ' : 'Next review ') + (next <= 0 ? '<b>due now</b>' : 'in ' + next + ' day' + (next === 1 ? '' : 's')) + '. Answer it right 3 times in a row to master it.</p>') +
-      '<div class="sc-act"><button class="sc-btn pri" id="pi_cards"' + (pool.length ? '' : ' disabled') + '>Flashcards (' + dueN + ' due)</button><button class="sc-btn pri" id="pi_drill"' + (pool.length >= 3 ? '' : ' disabled') + '>Drill 10 questions</button><button class="sc-btn" id="pi_dl">Download study sheet</button>' + (bankAll ? '' : '<button class="sc-btn" id="pi_all">Find more questions in all exams</button>') + '</div>' +
+      '<div class="sc-act"><button class="sc-btn pri" id="pi_cards"' + (pool.length ? '' : ' disabled') + '>Flashcards (' + dueN + ' due)</button><button class="sc-btn pri" id="pi_drill"' + (pool.length >= 3 ? '' : ' disabled') + '>Quiz 10 questions</button><button class="sc-btn" id="pi_dl">Download study sheet</button>' + (bankAll ? '' : '<button class="sc-btn" id="pi_all">Find more questions in all exams</button>') + '</div>' +
       '<p class="sc-sub">' + pool.length + ' unique question' + (pool.length === 1 ? '' : 's') + ' in the bank for this PI' + (pool.length < 6 && !bankAll ? ' (only the exams you have taken are searched)' : '') + '.</p></div></div>' +
-      '<div class="box"><h3>Key concepts</h3><div class="body">' + (concepts.length ? concepts.map(function (r) { return '<details class="sc-det"' + (miss[r[0]] ? ' open' : '') + '><summary>' + esc(firstSentence(r[4])) + '</summary><div>' + esc(r[4]) + '</div><small>From: ' + esc(r[1]) + '</small></details>' }).join('') : 'No explanations are listed in the exam key for this PI. Use the flashcards and drills instead.') + '</div></div>' +
+      '<div class="box"><h3>Key concepts</h3><div class="body">' + (concepts.length ? concepts.map(function (r) { return '<details class="sc-det"' + (miss[r[0]] ? ' open' : '') + '><summary>' + esc(firstSentence(r[4])) + '</summary><div>' + esc(r[4]) + '</div><small>From: ' + esc(r[1]) + '</small></details>' }).join('') : 'No explanations are listed in the exam key for this PI. Use the flashcards and quizzes instead.') + '</div></div>' +
       '<div class="box"><h3>Questions you missed (' + mrows.length + ')</h3><div class="body">' + (mrows.length ? mrows.map(function (r, i) { return studyQ(r, i + 1) }).join('') : 'The exact questions you missed are not in the loaded question bank. Try "Find more questions in all exams".') + '</div></div>')
     $('#pi_cards').onclick = function () { runCards(P, poolFor(P, 12).sort(function (a, b) { return (cardDue(b[0]) ? 1 : 0) - (cardDue(a[0]) ? 1 : 0) })) }
     $('#pi_drill').onclick = function () { drillCodes([P.code], 10, this) }
