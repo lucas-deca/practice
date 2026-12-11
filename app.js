@@ -19,6 +19,8 @@
       else if (s.v === 'account') showAccount()
       else if (s.v === 'study') showStudy()
       else if (s.v === 'pi' && s.id) showPI(s.id)
+      else if (s.v === 'cases') showCases()
+      else if (s.v === 'case' && s.id) showCase(s.id)
       else if (s.v === 'admin' && st.user && st.user.admin) showAdmin()
       else showList()
     } finally { popping = false }
@@ -95,7 +97,7 @@
   function syncAll() {
     var x = sess(); if (!x) return Promise.reject({ auth: true })
     useAccount(x.uid)
-    return rest('profiles?select=name,school,student_id,is_admin&id=eq.' + x.uid).then(function (p) { if (p[0]) st.user = { name: p[0].name, school: p[0].school, sid: p[0].student_id, admin: !!p[0].is_admin } }).then(flushPending).then(pushActive).then(function () {
+    return rest('profiles?select=name,school,student_id,is_admin,event&id=eq.' + x.uid).then(function (p) { if (p[0]) st.user = { name: p[0].name, school: p[0].school, sid: p[0].student_id, admin: !!p[0].is_admin, event: p[0].event || null } }).then(flushPending).then(pushActive).then(function () {
       return rest('attempts?select=id,exam_id,name,cluster,score,total,seconds,ans,items,taken_at&user_id=eq.' + x.uid + '&order=taken_at.desc&limit=300')
     }).then(function (rows) {
       st.hist = rows.reverse().map(function (a) { return { id: a.id, exam_id: a.exam_id, name: a.name, cluster: a.cluster, score: a.score, total: a.total, ans: a.ans, items: a.items, ts: Date.parse(a.taken_at), secs: a.seconds } })
@@ -121,7 +123,7 @@
   function examById(id) { return IDX.exams.filter(function (e) { return e.id === id })[0] }
   function files(list) { var f = {}; list.forEach(function (e) { f[e.file] = 1 }); return Object.keys(f) }
 
-  function logout() { setSess(null); st = { user: { name: '', school: '' }, results: {}, hist: [], pending: [], active: null }; LS = 'decaweb.v1'; showLogin() }
+  function logout() { CS.ev = undefined; CS.prac = null; CS.facets = null; setSess(null); st = { user: { name: '', school: '' }, results: {}, hist: [], pending: [], active: null }; LS = 'decaweb.v1'; showLogin() }
 
   // ---------- sign-on ----------
   function showLogin() {
@@ -155,7 +157,7 @@
   // ---------- list ----------
   var clusterOpen = {}
   function showList() {
-    clearInterval(timerId); test = null; topright.innerHTML = (st.user && st.user.admin ? '<button id="adm" class="logout" style="margin-right:8px">Admin</button>' : '') + '<button id="stud" class="logout" style="margin-right:8px">PI Study</button><button id="acct" class="logout" style="margin-right:8px">My Account</button><button id="lo" class="logout">Log Out</button>'; mark('list')
+    clearInterval(timerId); test = null; topright.innerHTML = (st.user && st.user.admin ? '<button id="adm" class="logout" style="margin-right:8px">Admin</button>' : '') + '<button id="cases" class="logout" style="margin-right:8px">Practice Cases</button><button id="stud" class="logout" style="margin-right:8px">PI Study</button><button id="acct" class="logout" style="margin-right:8px">My Account</button><button id="lo" class="logout">Log Out</button>'; mark('list')
     setBar('Your Information and Test Selection')
     var u = st.user, clusters = {}
     IDX.exams.forEach(function (e) { (clusters[e.cluster] = clusters[e.cluster] || []).push(e) })
@@ -181,6 +183,7 @@
     $('#lo').onclick = logout
     $('#acct').onclick = showAccount
     $('#stud').onclick = showStudy
+    $('#cases').onclick = function () { showCases('rec') }
     if ($('#stud2')) $('#stud2').onclick = showStudy
     if ($('#adm')) $('#adm').onclick = function () { showAdmin() }
     if (st.active) { $('#resume').onclick = resume; $('#drop').onclick = function () { clearProgress(st.active && st.active.id); st.active = null; save(); showList() } }
@@ -416,6 +419,7 @@
     students: '<svg viewBox="0 0 24 24"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.3 5 8s1.3 3 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>',
     groups: '<svg viewBox="0 0 24 24"><path d="M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58A2.01 2.01 0 0 0 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85A6.95 6.95 0 0 0 20 14c-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3z"/></svg>',
     adv: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 5 5.6.8-4 3.9.9 5.5L12 14.6 7.1 17.2l.9-5.5-4-3.9 5.6-.8z M5 20h14v2H5z"/></svg>',
+    cases: '<svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>',
     add: '<svg viewBox="0 0 24 24"><path d="M15 12c2.2 0 4-1.8 4-4s-1.8-4-4-4-4 1.8-4 4 1.8 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/></svg>'
   }
   var EVC = { ACT: 'Finance', PFN: 'Business Administration Core', PEN: 'Business Administration Core', PMCD: 'Business Administration Core', SLDA: 'Business Administration Core', JLDA: 'Business Administration Core', ASM: 'Marketing', BSM: 'Marketing', FMS: 'Marketing', MCS: 'Marketing', RMS: 'Marketing', STDM: 'Marketing', HRM: 'Business Management & Administration', HTDM: 'Hospitality & Tourism' }
@@ -496,7 +500,7 @@
   function showAdmin(tab) {
     clearInterval(timerId); test = null; mark('admin'); setBar('Admin'); document.body.className = 'admin'; $('#leg').innerHTML = ''; topright.innerHTML = ''
     if (typeof tab === 'string') adm.tab = tab
-    var nav = [['overview', 'Overview'], ['students', 'Students'], ['groups', 'Groups'], ['adv', 'Advanced groups'], ['add', 'Add students']]
+    var nav = [['overview', 'Overview'], ['students', 'Students'], ['groups', 'Groups'], ['adv', 'Advanced groups'], ['cases', 'Case library'], ['add', 'Add students']]
     h('<div class="ad-shell"><aside class="ad-side"><div class="ad-brand"><span class="ad-mark">D</span><div><b>DECA Practice</b><small>Admin</small></div></div><nav>' +
       nav.map(function (n) { return '<a href="#" data-t="' + n[0] + '">' + ICON[n[0]] + '<span>' + n[1] + '</span></a>' }).join('') + '</nav>' +
       '<div class="ad-foot"><a href="#" id="ad_stu">Student view</a><a href="#" id="ad_out">Log out</a></div></aside><section class="ad-main"><header class="ad-head"><div><h1 id="ad_h1"></h1><p id="ad_sub"></p></div><div><button class="ad-btn" id="ad_ref">Refresh</button></div></header><div id="ad_c"><div class="ad-load">Loading...</div></div></section></div>')
@@ -511,11 +515,11 @@
   }
   function adDraw() {
     if (!adm.ov) return
-    var meta = { overview: ['Overview', 'How your students are doing across all practice exams'], students: ['Students', 'Everyone with an account, how active they are, and how they are scoring'], groups: ['Groups', 'Put students with similar weaknesses together so you can teach them together'], adv: ['Advanced groups', 'Groups built around one shared weak topic that every member will actually be tested on'], add: ['Add students', 'Create accounts so students can sign in and save their results'] }[adm.tab]
+    var meta = { overview: ['Overview', 'How your students are doing across all practice exams'], students: ['Students', 'Everyone with an account, how active they are, and how they are scoring'], groups: ['Groups', 'Put students with similar weaknesses together so you can teach them together'], adv: ['Advanced groups', 'Groups built around one shared weak topic that every member will actually be tested on'], add: ['Add students', 'Create accounts so students can sign in and save their results'], cases: ['Case library', 'Role-play and case-study cases students practice with, and who has practiced them'] }[adm.tab]
     $('#ad_h1').textContent = meta[0]; $('#ad_sub').textContent = meta[1]
     main.querySelectorAll('[data-t]').forEach(function (a) { a.classList.toggle('on', a.dataset.t === adm.tab) })
     window.scrollTo(0, 0)
-    if (adm.tab === 'overview') adOverview(); else if (adm.tab === 'students') adStudents(); else if (adm.tab === 'groups') adGroups(); else if (adm.tab === 'adv') adAdvanced(); else adAdd()
+    if (adm.tab === 'overview') adOverview(); else if (adm.tab === 'students') adStudents(); else if (adm.tab === 'groups') adGroups(); else if (adm.tab === 'adv') adAdvanced(); else if (adm.tab === 'cases') adCases(); else adAdd()
   }
   // charts
   function chDaily(d) {
@@ -659,9 +663,10 @@
         card('Weakest topics', heat(x.areas.slice().sort(function (a, b) { return (a.seen - a.wrong) / a.seen - (b.seen - b.wrong) / b.seen }).slice(0, 8)), '') +
         card('PIs to work on', hbars(x.pis.slice(0, 6).map(function (q) { return { label: (q.pi || 'No PI') + (q.txt ? ' - ' + q.txt : ''), v: 100 * q.wrong / q.seen, right: q.wrong + '/' + q.seen, c: '#ef4444' } })), '') +
         card('Test history', table(['Exam', 'Score', 'Time', 'When'], T.slice(0, 15).map(function (t) { var q = Math.round(100 * t.score / t.total); return [esc(t.name) + (t.outlier ? ' <span class="ad-badge" title="Not counted in averages or weaknesses">Excluded: ' + esc(t.outlier_reason) + '</span>' : ''), '<span class="ad-pct ' + (q >= 70 ? 'g' : q >= 50 ? 'a' : 'r') + '"' + (t.outlier ? ' style="opacity:.45"' : '') + '>' + q + '%</span>', dur(t.seconds), ago(t.taken_at)] })), T.length > 15 ? 'latest 15 of ' + T.length : '') +
-        '<div class="ad-card"><div class="ad-ct"><h2>Manage</h2></div><div class="ad-row"><button class="ad-btn" id="dp_ren">Rename</button><button class="ad-btn" id="dp_pw">Reset password</button><button class="ad-btn" id="dp_cp">Copy email</button></div><div class="ad-row" style="margin-top:8px"><button class="ad-btn danger" id="dp_clr">Clear test history</button><button class="ad-btn danger" id="dp_rm">Remove student</button></div></div>'
+        '<div class="ad-card"><div class="ad-ct"><h2>Manage</h2></div><div class="ad-row"><button class="ad-btn" id="dp_ren">Rename</button><button class="ad-btn" id="dp_pw">Reset password</button><button class="ad-btn" id="dp_cp">Copy email</button><button class="ad-btn" id="dp_ev">Set event</button></div><div class="ad-row" style="margin-top:8px"><button class="ad-btn danger" id="dp_clr">Clear test history</button><button class="ad-btn danger" id="dp_rm">Remove student</button></div></div>'
       var refresh = function () { return adLoad().then(function () { if (adm.tab === 'students') adTable(); else adDraw(); adOpen(email) }) }
       $('#dp_x').onclick = close
+      $('#dp_ev').onclick = function () { adModal({ title: 'DECA event for ' + p.name, text: 'Event code, e.g. HRM, RMS, ACT. Used for exam topics and to match practice cases. Leave blank to clear.', input: evOf(email), ok: 'Save' }).then(function (v) { if (v == null) return; rpc('admin_set_event', { p_email: email, p_event: v.trim().toUpperCase() }).then(function () { toast('Event saved'); return refresh() }, function (e) { toast(e.msg) }) }) }
       $('#dp_cp').onclick = function () { copyText(email).then(function () { toast('Email copied') }) }
       $('#dp_ren').onclick = function () { adModal({ title: 'Rename student', input: p.name, ok: 'Save' }).then(function (n) { if (!n || !n.trim()) return; rpc('admin_update_student', { p_email: email, p_name: n, p_school: p.school || SCHOOL }).then(function () { toast('Renamed'); return refresh() }, function (e) { toast(e.msg) }) }) }
       $('#dp_pw').onclick = function () { adModal({ title: 'Reset password', text: 'New password for ' + p.name, input: '48onDECA', ok: 'Reset password' }).then(function (n) { if (!n) return; rpc('admin_set_password', { p_email: email, p_password: n }).then(function () { toast('Password changed') }, function (e) { toast(e.msg) }) }) }
@@ -847,6 +852,34 @@
       var nm = $('#ge_n').value.trim(); if (!nm) { toast('Give the group a name'); return }
       rpc('admin_save_group', { p_id: g ? g.id : null, p_name: nm, p_note: $('#ge_t').value, p_emails: Object.keys(sel) }).then(function () { m.remove(); adm.sel = {}; adm.tab = 'groups'; return adLoad() }).then(adDraw).then(function () { toast('Group saved') }, function (e) { toast(e.msg) })
     }
+  }
+  function adCases() {
+    $('#ad_c').innerHTML = '<div class="ad-load">Loading case library...</div>'
+    Promise.all([rpc('case_facets'), rest('case_practice?select=user_id,case_id,times,practiced_at,ratings&practiced_at=not.is.null')]).then(function (r) {
+      var F = r[0], P = r[1], tot = (F.events || []).reduce(function (a, e) { return a + e.n }, 0)
+      var byEv = {}; adm.rows.forEach(function (s) { var e = evOf(s.email); if (e) (byEv[e] = byEv[e] || []).push(s) })
+      var noCases = Object.keys(byEv).filter(function (e) { return !(F.events || []).some(function (x) { return x.code === e && x.n }) })
+      $('#ad_c').innerHTML = '<div class="ad-kpis four">' + kpi('Cases', tot, (F.events || []).filter(function (e) { return e.n }).length + ' events') + kpi('Years', F.years && F.years[0] ? F.years[0] + '-' + F.years[1] : '-', 'oldest to newest') +
+        kpi('Case practices', P.reduce(function (a, p) { return a + (p.times || 0) }, 0), 'logged by students') + kpi('Students practicing', Object.keys(P.reduce(function (o, p) { o[p.user_id] = 1; return o }, {})).length, 'at least one case') + '</div>' +
+        (noCases.length ? '<div class="ad-card"><b>No cases yet for:</b> ' + noCases.map(function (e) { return esc(e) + ' (' + byEv[e].length + ' student' + (byEv[e].length === 1 ? '' : 's') + ')' }).join(', ') + '. These students can still browse all cases, but get no recommendations.</div>' : '') +
+        '<div class="ad-card"><div class="ad-ct"><h2>Import cases</h2><span>adds new cases and updates existing ones; safe to run again</span></div><p class="ad-note">Choose the cases-library.json file. Students only need the app; nothing changes for them while this runs.</p><input type="file" id="ci_f" accept=".json,application/json"> <button class="ad-btn pri" id="ci_go">Import</button><div id="ci_msg" class="ad-note" style="margin-top:10px"></div></div>' +
+        card('Cases per event', table(['Event', 'Cluster', 'Category', 'Cases', 'Your students'], (F.events || []).filter(function (e) { return e.n }).map(function (e) { return [esc(e.code) + ' <span class="mut">' + esc(e.name) + '</span>', esc(e.cluster), esc(e.category), e.n, (byEv[e.code] || []).length] })), '')
+      $('#ci_go').onclick = function () {
+        var f = $('#ci_f').files[0], msg = $('#ci_msg'), btn = this; if (!f) return toast('Choose the cases file first')
+        var rd = new FileReader(); btn.disabled = true; msg.textContent = 'Reading file...'
+        rd.onload = function () {
+          var rows; try { rows = JSON.parse(rd.result); if (!Array.isArray(rows)) throw 0 } catch (e) { btn.disabled = false; msg.textContent = 'That file is not a cases JSON file.'; return }
+          var done = 0, N = 100
+          var next = function (i) {
+            if (i >= rows.length) { btn.disabled = false; msg.textContent = 'Imported ' + done + ' cases.'; toast('Case library updated'); return adCases() }
+            msg.textContent = 'Importing ' + Math.min(i + N, rows.length) + ' of ' + rows.length + '...'
+            rpc('admin_import_cases', { p_rows: rows.slice(i, i + N) }).then(function (n) { done += n || 0; next(i + N) }, function (e) { btn.disabled = false; msg.textContent = 'Stopped at case ' + (i + 1) + ': ' + (e.msg || 'error') + '. Fix and import again; finished cases are kept.' })
+          }
+          next(0)
+        }
+        rd.readAsText(f)
+      }
+    }, function (e) { $('#ad_c').innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'error') + '</div>' })
   }
   function adAdd() {
     var step = 1
@@ -1077,13 +1110,14 @@
       '<div class="sc-kpis"><div class="sc-k"><span>Missed</span><b class="r">' + P.wrong + '</b></div><div class="sc-k"><span>Seen</span><b>' + P.seen + '</b></div><div class="sc-k"><span>Accuracy</span><b>' + Math.round(P.acc * 100) + '%</b></div><div class="sc-k"><span>Right in a row</span><b>' + P.streak + '</b></div></div>' +
       '<p>History: <span class="sc-dots">' + dots(P, 20) + '</span> <small>(oldest to newest; green = right, red = missed)</small></p>' +
       (next === '' ? '' : '<p>' + (P.status === 'Mastered' ? 'Mastered - quick refresher ' : 'Next review ') + (next <= 0 ? '<b>due now</b>' : 'in ' + next + ' day' + (next === 1 ? '' : 's')) + '. Answer it right 3 times in a row to master it.</p>') +
-      '<div class="sc-act"><button class="sc-btn pri" id="pi_cards"' + (pool.length ? '' : ' disabled') + '>Flashcards (' + dueN + ' due)</button><button class="sc-btn pri" id="pi_drill"' + (pool.length >= 3 ? '' : ' disabled') + '>Quiz 10 questions</button><button class="sc-btn" id="pi_dl">Download study sheet</button>' + (bankAll ? '' : '<button class="sc-btn" id="pi_all">Find more questions in all exams</button>') + '</div>' +
+      '<div class="sc-act"><button class="sc-btn pri" id="pi_cards"' + (pool.length ? '' : ' disabled') + '>Flashcards (' + dueN + ' due)</button><button class="sc-btn pri" id="pi_drill"' + (pool.length >= 3 ? '' : ' disabled') + '>Quiz 10 questions</button><button class="sc-btn" id="pi_dl">Download study sheet</button><button class="sc-btn" id="pi_cs">Practice cases with this PI</button>' + (bankAll ? '' : '<button class="sc-btn" id="pi_all">Find more questions in all exams</button>') + '</div>' +
       '<p class="sc-sub">' + pool.length + ' unique question' + (pool.length === 1 ? '' : 's') + ' in the bank for this PI' + (pool.length < 6 && !bankAll ? ' (only the exams you have taken are searched)' : '') + '.</p></div></div>' +
       '<div class="box"><h3>Key concepts</h3><div class="body">' + (concepts.length ? concepts.map(function (r) { return '<details class="sc-det"' + (miss[r[0]] ? ' open' : '') + '><summary>' + esc(firstSentence(r[4])) + '</summary><div>' + esc(r[4]) + '</div><small>From: ' + esc(r[1]) + '</small></details>' }).join('') : 'No explanations are listed in the exam key for this PI. Use the flashcards and quizzes instead.') + '</div></div>' +
       '<div class="box"><h3>Questions you missed (' + mrows.length + ')</h3><div class="body">' + (mrows.length ? mrows.map(function (r, i) { return studyQ(r, i + 1) }).join('') : 'The exact questions you missed are not in the loaded question bank. Try "Find more questions in all exams".') + '</div></div>')
     $('#pi_cards').onclick = function () { runCards(P, poolFor(P, 12).sort(function (a, b) { return (cardDue(b[0]) ? 1 : 0) - (cardDue(a[0]) ? 1 : 0) })) }
     $('#pi_drill').onclick = function () { drillCodes([P.code], 10, this) }
     $('#pi_dl').onclick = function () { studySheet([P]) }
+    $('#pi_cs').onclick = function () { CS.f = { q: '', cluster: '', category: '', event: '', area: '', pi: P.code, y1: '', y2: '', level: '', fresh: false, saved: false, sort: 'new' }; CS.page = 0; showCases('all') }
     if ($('#pi_all')) $('#pi_all').onclick = function () { this.disabled = true; this.textContent = 'Loading every exam...'; ensureBank(true).then(function () { drawPI(P) }, function (er) { alert(er.message); drawPI(P) }) }
   }
   function runCards(P, list) {
@@ -1117,6 +1151,230 @@
       if (m.length) out += '<h3>Questions you missed</h3>' + m.map(function (r) { return '<div class="q"><b>' + esc(r[1]) + '</b></div><div class="x green">Correct answer: ' + L[r[3]] + '. ' + esc(r[2][r[3]]) + '</div>' + (r[4] ? '<div class="x">' + esc(r[4]) + '</div>' : '') }).join('')
     })
     download('DECA-PI-study-sheet.html', out + '</body></html>')
+  }
+
+  // ---------- case practice ----------
+  // Cases live in the cases / case_events tables (read-only for students). Each student's event is in
+  // profiles.event (set by an admin) and their practice history in case_practice. Matching to weak spots is done here, using
+  // the same exam history the PI Study Center uses (piStats) plus topic-area accuracy (agg).
+  var CS = { facets: null, ev: undefined, prac: null, tab: 'rec', f: { q: '', cluster: '', category: '', event: '', area: '', pi: '', y1: '', y2: '', level: '', fresh: false, saved: false, sort: 'new' }, page: 0 }
+  var CASE_LIST = 'id,event,year,level,title,company,summary,areas,pis,pi_codes,team'
+  var RATE = ['Little/No Value', 'Below', 'Meets', 'Exceeds']
+  function restRange(path) {
+    return token().then(function (t) {
+      return fetch(CFG.url + '/rest/v1/' + path, { headers: { apikey: CFG.key, Authorization: 'Bearer ' + t, Prefer: 'count=exact' } }).then(function (r) {
+        if (!r.ok) return r.text().then(function (m) { throw { msg: m } })
+        var cr = r.headers.get('content-range') || '', tot = +(cr.split('/')[1] || 0)
+        return r.json().then(function (rows) { return { rows: rows, total: tot } })
+      })
+    })
+  }
+  function upsert(table, body, conflict) {
+    return token().then(function (t) {
+      return fetch(CFG.url + '/rest/v1/' + table + '?on_conflict=' + conflict, { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(body) }).then(function (r) { if (!r.ok) return r.text().then(function (m) { throw { msg: m } }) })
+    })
+  }
+  function uid() { return (sess() || {}).uid }
+  function csLoad(force) {
+    var jobs = []
+    if (!CS.facets || force) jobs.push(rpc('case_facets').then(function (f) { CS.facets = f }))
+    CS.ev = (st.user && st.user.event) || null
+    if (!CS.prac || force) jobs.push(rest('case_practice?select=case_id,saved,practiced_at,times,ratings,notes&user_id=eq.' + uid()).then(function (r) { CS.prac = {}; r.forEach(function (p) { CS.prac[p.case_id] = p }) }))
+    return Promise.all(jobs)
+  }
+  function evInfo(code) { return ((CS.facets && CS.facets.events) || []).filter(function (e) { return e.code === code })[0] }
+  function areaAcc() { var a = agg().ar, o = {}; Object.keys(a).forEach(function (k) { if (a[k].t >= 3) o[k] = (a[k].t - a[k].w) / a[k].t }); return o }
+  // How useful a case is for this student right now, and why
+  function caseMatch(c, P, A) {
+    var s = 0, why = [], weakPis = []
+    ;(c.pi_codes || []).forEach(function (code) {
+      var p = P[code]; if (!p || !p.wrong) return
+      var w = (p.wrong + 1) / (p.seen + 2) * (p.status === 'Mastered' ? .3 : 1)
+      s += 3 * w; weakPis.push(p)
+    })
+    if (weakPis.length) why.push('Weak PI' + (weakPis.length > 1 ? 's' : '') + ': ' + weakPis.map(function (p) { return p.code }).join(', '))
+    ;(c.areas || []).forEach(function (a) { if (A[a] != null && A[a] < .75) { s += 2 * (1 - A[a]); why.push(a + ' (you score ' + Math.round(A[a] * 100) + '%)') } })
+    if (c.year >= 2017) s += .3
+    var pr = CS.prac[c.id]
+    if (pr && pr.practiced_at) { var d = (Date.now() - Date.parse(pr.practiced_at)) / DAY; s *= d < 14 ? .25 : .6; why.push('Practiced ' + agoD(d)) }
+    return { s: s, why: why, weak: weakPis }
+  }
+  function csShell(active) {
+    clearInterval(timerId); test = null; setBar('Practice Cases', 'study')
+    topright.innerHTML = '<button id="home">Test list</button> <button id="stc">PI Study</button>'
+    $('#home').onclick = showList; $('#stc').onclick = showStudy
+    return '<div class="cs-tabs"><a href="#" data-tab="rec" class="' + (active === 'rec' ? 'on' : '') + '">Recommended for you</a><a href="#" data-tab="all" class="' + (active === 'all' ? 'on' : '') + '">Browse all cases</a><a href="#" data-tab="mine" class="' + (active === 'mine' ? 'on' : '') + '">My practice</a></div>'
+  }
+  function csWire() { main.querySelectorAll('[data-tab]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); CS.tab = a.dataset.tab; showCases() } }) }
+  function csErr(e) { h('<div class="box"><h3>Practice Cases</h3><div class="body">Could not load cases: ' + esc(e && e.msg || 'network error') + '<p><button class="sc-btn" id="cs_retry">Try again</button></p></div></div>'); $('#cs_retry').onclick = function () { showCases() } }
+  function showCases(tab) {
+    if (typeof tab === 'string') CS.tab = tab
+    mark('cases'); csShell(CS.tab); h('<div class="sc-load">Loading cases...</div>')
+    csLoad().then(function () { if (CS.tab === 'all') csBrowse(); else if (CS.tab === 'mine') csMine(); else csRec() }, csErr)
+  }
+  function caseCard(c, m) {
+    var pr = CS.prac[c.id]
+    return '<div class="cs-card" data-case="' + esc(c.id) + '"><div class="cs-ct"><b>' + esc(c.company || c.title) + '</b><span>' + esc(c.title) + (c.team ? ' &middot; Team' : '') + '</span></div>' +
+      '<p>' + esc(c.summary || '') + '</p><div class="cs-tags">' + (c.areas || []).map(function (a) { return '<span class="cs-tag">' + esc(a) + '</span>' }).join('') +
+      (pr && pr.practiced_at ? '<span class="cs-tag ok">Practiced' + (pr.times > 1 ? ' x' + pr.times : '') + '</span>' : '') + (pr && pr.saved ? '<span class="cs-tag sv">Saved</span>' : '') + '</div>' +
+      (m && m.why.length ? '<div class="cs-why">' + m.why.map(esc).join(' &middot; ') + '</div>' : '') + '</div>'
+  }
+  function wireCards() { main.querySelectorAll('[data-case]').forEach(function (d) { d.onclick = function () { showCase(d.dataset.case) } }) }
+  function csRec() {
+    var head = csShell('rec')
+    if (!CS.ev || !evInfo(CS.ev) || !evInfo(CS.ev).n) {
+      h(head + '<div class="box"><h3>Recommended cases</h3><div class="body">' + (CS.ev
+        ? '<p>Your event is <b>' + esc(CS.ev) + '</b>, and there are no role-play or case-study cases for it in the library yet.</p><p>You can still practice with cases from any event in <b>Browse all cases</b>.</p>'
+        : '<p>Your advisor has not set your DECA event yet, so cases can\'t be matched to you. Ask them to set it in the admin portal.</p><p>Meanwhile, you can browse every case in <b>Browse all cases</b>.</p>') +
+        '<button class="sc-btn pri" id="cs_go_all">Browse all cases</button></div></div>')
+      csWire(); $('#cs_go_all').onclick = function () { showCases('all') }; return
+    }
+    var E = evInfo(CS.ev) || { name: CS.ev, n: 0 }
+    h(head + '<div class="sc-load">Finding the best cases for ' + esc(E.name) + '...</div>'); csWire()
+    rest('cases?select=' + CASE_LIST + '&event=eq.' + encodeURIComponent(CS.ev) + '&order=year.desc.nullslast').then(function (rows) {
+      var P = {}; piStats().forEach(function (p) { P[p.code] = p }); var A = areaAcc(), hasData = (st.hist || []).length > 0
+      var scored = rows.map(function (c) { return { c: c, m: caseMatch(c, P, A) } }).sort(function (a, b) { return b.m.s - a.m.s || (b.c.year || 0) - (a.c.year || 0) })
+      var weakIn = {}; scored.forEach(function (x) { x.m.weak.forEach(function (p) { weakIn[p.code] = p }) })
+      var top = scored.slice(0, 12)
+      h(head + '<div class="box"><h3>' + esc(E.name) + '</h3><div class="body"><p class="sc-st">Your event: <b>' + esc(CS.ev) + '</b> &middot; ' + rows.length + ' cases in this event</p>' +
+        (hasData ? (Object.keys(weakIn).length ? '<p>Ranked by how many of your weak PIs and weak topics each case tests. Cases you practiced recently drop down the list.</p>' : '<p>None of your missed PIs show up in this event\'s cases yet, so these are ranked by your weakest topics and how recent the case is.</p>')
+          : '<p><b>Take a practice exam</b> and these will be matched to the PIs and topics you miss. For now, the newest cases are first.</p>') + '</div></div>' +
+        (rows.length ? '<div class="cs-grid">' + top.map(function (x) { return caseCard(x.c, x.m) }).join('') + '</div>' + (rows.length > 12 ? '<p style="text-align:center"><button class="sc-btn" id="cs_more">See all ' + rows.length + ' ' + esc(CS.ev) + ' cases</button></p>' : '')
+          : '<div class="box"><div class="body">There are no cases for this event in the library yet. Try a related event from the list above, or browse all cases.</div></div>'))
+      csWire(); wireCards()
+      if ($('#cs_more')) $('#cs_more').onclick = function () { CS.f = { q: '', cluster: '', category: '', event: CS.ev, area: '', pi: '', y1: '', y2: '', level: '', fresh: false, saved: false, sort: 'new' }; CS.page = 0; showCases('all') }
+    }, csErr)
+  }
+  function csQuery() {
+    var f = CS.f, q = ['select=' + CASE_LIST], F = CS.facets
+    var evs = (F.events || []).filter(function (e) { return (!f.cluster || e.cluster === f.cluster) && (!f.category || e.category === f.category) && (!f.event || e.code === f.event) }).map(function (e) { return e.code })
+    if (f.cluster || f.category || f.event) q.push('event=in.(' + (evs.length ? evs.map(encodeURIComponent).join(',') : 'NONE') + ')')
+    if (f.area) q.push('areas=cs.' + encodeURIComponent('{"' + f.area.replace(/"/g, '') + '"}'))
+    if (f.pi) q.push('pi_codes=cs.' + encodeURIComponent('{"' + f.pi.replace(/"/g, '').toUpperCase() + '"}'))
+    if (f.q.trim()) q.push('fts=wfts(english).' + encodeURIComponent(f.q.trim()))
+    if (+f.y1) q.push('year=gte.' + (+f.y1)); if (+f.y2) q.push('year=lte.' + (+f.y2))
+    if (f.level === 'none') q.push('level=is.null'); else if (f.level) q.push('level=eq.' + encodeURIComponent(f.level))
+    var done = Object.keys(CS.prac).filter(function (k) { return CS.prac[k].practiced_at }), sv = Object.keys(CS.prac).filter(function (k) { return CS.prac[k].saved })
+    if (f.fresh && done.length) q.push('id=not.in.(' + done.map(function (x) { return encodeURIComponent('"' + x + '"') }).join(',') + ')')
+    if (f.saved) q.push('id=in.(' + (sv.length ? sv.map(function (x) { return encodeURIComponent('"' + x + '"') }).join(',') : '"none"') + ')')
+    q.push('order=' + (f.sort === 'old' ? 'year.asc.nullslast' : 'year.desc.nullslast') + ',id')
+    q.push('limit=24&offset=' + CS.page * 24)
+    return 'cases?' + q.join('&')
+  }
+  function csBrowse() {
+    var head = csShell('all'), F = CS.facets, f = CS.f
+    var uniq = function (k) { var o = {}; (F.events || []).forEach(function (e) { o[e[k]] = 1 }); return Object.keys(o).sort() }
+    var opt = function (list, cur, all) { return '<option value="">' + all + '</option>' + list.map(function (x) { var v = typeof x === 'string' ? x : x[0], l = typeof x === 'string' ? x : x[1]; return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>' }).join('') }
+    var evs = (F.events || []).filter(function (e) { return e.n && (!f.cluster || e.cluster === f.cluster) && (!f.category || e.category === f.category) })
+    var weak = piStats().filter(function (p) { return p.wrong > 0 && p.status !== 'Mastered' }).slice(0, 6)
+    var y = F.years || [1990, new Date().getFullYear()]
+    h(head + '<div class="box"><div class="body cs-filters">' +
+      '<input id="cf_q" placeholder="Search company, topic, PI..." value="' + esc(f.q) + '">' +
+      '<select id="cf_cluster">' + opt(uniq('cluster'), f.cluster, 'All clusters') + '</select>' +
+      '<select id="cf_category">' + opt(uniq('category'), f.category, 'All categories') + '</select>' +
+      '<select id="cf_event">' + opt(evs.map(function (e) { return [e.code, e.name + ' (' + e.n + ')'] }), f.event, 'All events') + '</select>' +
+      '<select id="cf_area">' + opt((F.areas || []).map(function (a) { return [a.area, a.area + ' (' + a.n + ')'] }), f.area, 'All instructional areas') + '</select>' +
+      '<input id="cf_pi" list="cf_pis" placeholder="PI code, e.g. CR:004" value="' + esc(f.pi) + '"><datalist id="cf_pis">' + (F.pis || []).map(function (p) { return '<option value="' + esc(p.code) + '">' + esc(p.t) + ' (' + p.n + ')</option>' }).join('') + '</datalist>' +
+      '<select id="cf_level">' + opt([['District', 'District'], ['State', 'State'], ['Provincial', 'Provincial'], ['none', 'Older numbered cases']], f.level, 'Any level') + '</select>' +
+      '<span class="cs-yr">Years <input id="cf_y1" type="number" min="' + y[0] + '" max="' + y[1] + '" placeholder="' + y[0] + '" value="' + esc(f.y1) + '"> to <input id="cf_y2" type="number" min="' + y[0] + '" max="' + y[1] + '" placeholder="' + y[1] + '" value="' + esc(f.y2) + '"></span>' +
+      '<select id="cf_sort">' + opt([['new', 'Newest first'], ['old', 'Oldest first']], f.sort, 'Newest first').replace('<option value="">Newest first</option>', '') + '</select>' +
+      '<label><input type="checkbox" id="cf_fresh"' + (f.fresh ? ' checked' : '') + '> Not practiced yet</label><label><input type="checkbox" id="cf_saved"' + (f.saved ? ' checked' : '') + '> Saved only</label>' +
+      '<button class="sc-btn" id="cf_clear">Clear filters</button></div>' +
+      (weak.length ? '<div class="cs-weak">Cases with your weak PIs: ' + weak.map(function (p) { return '<a href="#" data-wpi="' + esc(p.code) + '" title="' + esc(p.txt) + '"' + (f.pi === p.code ? ' class="on"' : '') + '>' + esc(p.code) + '</a>' }).join('') + '</div>' : '') +
+      '</div><div id="cs_res"><div class="sc-load">Loading...</div></div>')
+    csWire()
+    var set = function (k, v) { f[k] = v; CS.page = 0; if (k === 'cluster' || k === 'category') f.event = ''; csBrowse() }
+    var tq; $('#cf_q').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { f.q = v; CS.page = 0; csResults() }, 350) }
+    ;['cluster', 'category', 'event', 'area', 'level', 'sort'].forEach(function (k) { $('#cf_' + k).onchange = function () { set(k, this.value) } })
+    $('#cf_pi').onchange = function () { set('pi', this.value.trim().toUpperCase()) }
+    $('#cf_y1').onchange = function () { set('y1', this.value) }; $('#cf_y2').onchange = function () { set('y2', this.value) }
+    $('#cf_fresh').onchange = function () { set('fresh', this.checked) }; $('#cf_saved').onchange = function () { set('saved', this.checked) }
+    $('#cf_clear').onclick = function () { CS.f = { q: '', cluster: '', category: '', event: '', area: '', pi: '', y1: '', y2: '', level: '', fresh: false, saved: false, sort: 'new' }; CS.page = 0; csBrowse() }
+    main.querySelectorAll('[data-wpi]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); set('pi', f.pi === a.dataset.wpi ? '' : a.dataset.wpi) } })
+    csResults()
+  }
+  var csSeq = 0
+  function csResults() {
+    var my = ++csSeq, box = $('#cs_res'); if (!box) return
+    restRange(csQuery()).then(function (r) {
+      if (my !== csSeq || !$('#cs_res')) return
+      var P = {}; piStats().forEach(function (p) { P[p.code] = p }); var A = areaAcc(), pages = Math.ceil(r.total / 24)
+      $('#cs_res').innerHTML = '<p class="sc-st">' + r.total + ' case' + (r.total === 1 ? '' : 's') + (pages > 1 ? ' &middot; page ' + (CS.page + 1) + ' of ' + pages : '') + '</p>' +
+        (r.rows.length ? '<div class="cs-grid">' + r.rows.map(function (c) { return caseCard(c, caseMatch(c, P, A)) }).join('') + '</div>' : '<div class="box"><div class="body">No cases match these filters.</div></div>') +
+        (pages > 1 ? '<div class="cs-pg"><button class="sc-btn" id="pg_p"' + (CS.page ? '' : ' disabled') + '>&lt; Previous</button><button class="sc-btn" id="pg_n"' + (CS.page + 1 < pages ? '' : ' disabled') + '>Next &gt;</button></div>' : '')
+      wireCards()
+      if ($('#pg_p')) { $('#pg_p').onclick = function () { CS.page--; csResults(); window.scrollTo(0, 0) }; $('#pg_n').onclick = function () { CS.page++; csResults(); window.scrollTo(0, 0) } }
+    }, function (e) { if (my === csSeq && $('#cs_res')) $('#cs_res').innerHTML = '<div class="box"><div class="body">Could not load cases: ' + esc(e.msg || 'network error') + '</div></div>' })
+  }
+  function csMine() {
+    var head = csShell('mine'), ids = Object.keys(CS.prac)
+    if (!ids.length) { h(head + '<div class="box"><div class="body">You have not saved or practiced any cases yet. Open a case and use <b>Save</b> or <b>Mark practiced</b>.</div></div>'); csWire(); return }
+    h(head + '<div class="sc-load">Loading...</div>'); csWire()
+    rest('cases?select=' + CASE_LIST + '&id=in.(' + ids.map(function (x) { return encodeURIComponent('"' + x + '"') }).join(',') + ')').then(function (rows) {
+      var sv = rows.filter(function (c) { return CS.prac[c.id].saved && !CS.prac[c.id].practiced_at })
+      var dn = rows.filter(function (c) { return CS.prac[c.id].practiced_at }).sort(function (a, b) { return Date.parse(CS.prac[b.id].practiced_at) - Date.parse(CS.prac[a.id].practiced_at) })
+      var scoreOf = function (c) { var r = CS.prac[c.id].ratings || {}, k = Object.keys(r); return k.length ? Math.round(100 * k.reduce(function (a, x) { return a + r[x] }, 0) / (3 * k.length)) : null }
+      h(head + '<h3 class="cs-h">Saved to practice (' + sv.length + ')</h3>' + (sv.length ? '<div class="cs-grid">' + sv.map(function (c) { return caseCard(c) }).join('') + '</div>' : '<p class="sc-st">Nothing saved.</p>') +
+        '<h3 class="cs-h">Practiced (' + dn.length + ')</h3>' + (dn.length ? '<table class="sc-t"><thead><tr><th>Case</th><th>Event</th><th>Times</th><th>Self-score</th><th>Last practiced</th></tr></thead><tbody>' + dn.map(function (c) { var p = CS.prac[c.id], s = scoreOf(c); return '<tr data-case="' + esc(c.id) + '"><td><b>' + esc(c.company || c.title) + '</b><small>' + esc(c.title) + '</small></td><td>' + esc(c.event) + '</td><td>' + p.times + '</td><td>' + (s == null ? '-' : s + '%') + '</td><td>' + agoD((Date.now() - Date.parse(p.practiced_at)) / DAY) + '</td></tr>' }).join('') + '</tbody></table>' : '<p class="sc-st">Nothing practiced yet.</p>'))
+      csWire(); wireCards()
+    }, csErr)
+  }
+  function showCase(id) {
+    mark('case', id); var head = csShell('')
+    h(head + '<div class="sc-load">Loading case...</div>'); csWire()
+    Promise.all([rest('cases?select=*&id=eq.' + encodeURIComponent(id)), csLoad()]).then(function (r) {
+      var c = r[0][0]; if (!c) { h(head + '<div class="box"><div class="body">This case is no longer in the library.</div></div>'); csWire(); return }
+      var E = evInfo(c.event) || { name: c.event, cluster: '', category: '' }, prep = c.team ? 30 : 10, pres = c.team ? 15 : 10
+      var P = {}; piStats().forEach(function (p) { P[p.code] = p })
+      var pr = CS.prac[c.id] || { saved: false, times: 0, ratings: {}, notes: '' }
+      var paras = function (a) { return (a || []).map(function (p) { return '<p>' + esc(p) + '</p>' }).join('') }
+      var meta = [E.name, E.cluster, E.category, c.year, c.level, c.area_raw || (c.areas || []).join(', ')].filter(Boolean)
+      h(head + '<div class="box"><h3>' + esc(c.company || c.title) + '</h3><div class="body"><p class="sc-sub">' + meta.map(esc).join(' &middot; ') + '</p>' +
+        '<div class="sc-act"><button class="sc-btn pri" id="cs_timer">Start ' + prep + '-minute prep timer</button><span id="cs_clock" class="cs-clock"></span>' +
+        '<button class="sc-btn" id="cs_save">' + (pr.saved ? 'Saved &#10003;' : 'Save for later') + '</button><button class="sc-btn" id="cs_dl">Download participant copy</button><button class="sc-btn" id="cs_dlj">Download judge copy</button></div></div></div>' +
+        '<div class="box"><h3>Performance indicators</h3><div class="body">' + (c.pis || []).map(function (p, i) {
+          var s = p.c && P[p.c]
+          return '<div class="cs-pi"><span>' + (i + 1) + '. ' + esc(p.t) + '</span>' + (p.c ? '<a href="#" data-pi="' + esc(p.c) + '" class="cs-code">' + esc(p.c) + '</a>' : '') + (s ? sBadge(s.status) + '<small>' + (s.seen - s.wrong) + '/' + s.seen + ' right on exams</small>' : '') + '</div>'
+        }).join('') + '</div></div>' +
+        '<div class="box"><h3>' + (c.team ? 'Case study situation' : 'Event situation') + '</h3><div class="body cs-text">' + paras(c.situation) + '</div></div>' +
+        '<div class="box"><h3>Judge\'s role and questions</h3><div class="body"><p class="sc-sub">Practicing with a partner? Have them read this as the judge. If you are practicing alone, read it after you present.</p><button class="sc-btn" id="cs_rev">Show judge\'s role</button><div id="cs_judge" class="cs-text" hidden>' +
+        (c.judge_questions && c.judge_questions.length ? '<h4>Questions the judge asks</h4><ol>' + c.judge_questions.map(function (q) { return '<li>' + esc(q) + '</li>' }).join('') + '</ol>' : '') + '<h4>Judge characterization</h4>' + (paras(c.judge) || '<p>Not included in this copy of the case.</p>') + '</div></div></div>' +
+        '<div class="box"><h3>Rate yourself</h3><div class="body"><p class="sc-sub">After you present, score each PI the way a judge would.</p>' + (c.pis || []).map(function (p, i) {
+          var v = pr.ratings && pr.ratings[i]
+          return '<div class="cs-rate"><span>' + esc(p.t) + '</span><div>' + RATE.map(function (l, j) { return '<label><input type="radio" name="rt' + i + '" value="' + j + '"' + (v === j ? ' checked' : '') + '> ' + l + '</label>' }).join('') + '</div></div>'
+        }).join('') + '<textarea id="cs_notes" rows="3" placeholder="Notes: what to do better next time">' + esc(pr.notes || '') + '</textarea>' +
+        '<div class="sc-act"><button class="sc-btn pri" id="cs_done">Mark practiced' + (pr.times ? ' (done ' + pr.times + 'x)' : '') + '</button><span id="cs_msg" class="sc-st"></span></div>' +
+        '<p class="sc-sub">Source: ' + (c.sources || []).map(function (s) { return s === 'deca_inc' ? 'DECA Inc' : 'school Google Classroom' }).join(' + ') + '. Case content &copy; DECA Inc, for chapter practice only.</p></div></div>')
+      csWire()
+      main.querySelectorAll('[data-pi]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); if (P[a.dataset.pi]) showPI(a.dataset.pi); else { CS.f.pi = a.dataset.pi; CS.page = 0; showCases('all') } } })
+      $('#cs_rev').onclick = function () { var j = $('#cs_judge'); j.hidden = !j.hidden; this.textContent = j.hidden ? 'Show judge\'s role' : 'Hide judge\'s role' }
+      var phase = 0, end = 0
+      $('#cs_timer').onclick = function () {
+        clearInterval(timerId); phase = phase === 1 ? 2 : 1; end = Date.now() + (phase === 1 ? prep : pres) * 60000
+        this.textContent = phase === 1 ? 'Skip to presentation (' + pres + ' min)' : 'Restart prep timer'
+        if (phase === 2) phase = 0
+        var tick = function () { var c2 = $('#cs_clock'); if (!c2) return clearInterval(timerId); var ms = end - Date.now(); c2.textContent = (ms >= 0 ? '' : '+') + fmt(Math.abs(ms)); c2.classList.toggle('over', ms < 0) }
+        timerId = setInterval(tick, 1000); tick()
+      }
+      var save = function (patch) { var body = Object.assign({ user_id: uid(), case_id: c.id, saved: pr.saved, times: pr.times || 0, ratings: pr.ratings || {}, notes: pr.notes || null, practiced_at: pr.practiced_at || null, updated_at: new Date().toISOString() }, patch); return upsert('case_practice', body, 'user_id,case_id').then(function () { pr = CS.prac[c.id] = body }) }
+      $('#cs_save').onclick = function () { var b = this; save({ saved: !pr.saved }).then(function () { b.innerHTML = pr.saved ? 'Saved &#10003;' : 'Save for later' }, function (e) { alert('Could not save: ' + (e.msg || '')) }) }
+      $('#cs_done').onclick = function () {
+        var rt = {}; (c.pis || []).forEach(function (_, i) { var x = main.querySelector('input[name=rt' + i + ']:checked'); if (x) rt[i] = +x.value })
+        var b = this; b.disabled = true
+        save({ ratings: rt, notes: $('#cs_notes').value.trim() || null, times: (pr.times || 0) + 1, practiced_at: new Date().toISOString(), saved: false }).then(function () { b.disabled = false; b.textContent = 'Mark practiced (done ' + pr.times + 'x)'; $('#cs_msg').textContent = 'Saved. Low-rated PIs are worth a quiz in the PI Study Center.' }, function (e) { b.disabled = false; $('#cs_msg').textContent = 'Could not save: ' + (e.msg || '') })
+      }
+      $('#cs_dl').onclick = function () { downloadCase(c, E, false) }; $('#cs_dlj').onclick = function () { downloadCase(c, E, true) }
+    }, csErr)
+  }
+  function downloadCase(c, E, judge) {
+    var p = function (a) { return (a || []).map(function (x) { return '<p>' + esc(x) + '</p>' }).join('') }
+    var out = '<html><head><meta charset="utf-8"><title>' + esc(c.title) + '</title>' + RCSS + '<style>p{line-height:1.5}</style></head><body><h1>' + esc(E.name) + '</h1><p>' + esc([c.title, c.area_raw || (c.areas || []).join(', ')].filter(Boolean).join(' - ')) + '</p>' +
+      '<h2>Performance indicators</h2><ol>' + (c.pis || []).map(function (x) { return '<li>' + esc(x.t) + (x.c ? ' (' + esc(x.c) + ')' : '') + '</li>' }).join('') + '</ol>' +
+      (judge ? '<h2>Judge characterization</h2>' + p(c.judge) + (c.judge_questions && c.judge_questions.length ? '<h2>Questions to ask</h2><ol>' + c.judge_questions.map(function (q) { return '<li>' + esc(q) + '</li>' }).join('') + '</ol>' : '') +
+        '<h2>Evaluation</h2><table><tr><th>Performance indicator</th>' + RATE.map(function (r) { return '<th>' + r + '</th>' }).join('') + '</tr>' + (c.pis || []).map(function (x) { return '<tr><td>' + esc(x.t) + '</td><td></td><td></td><td></td><td></td></tr>' }).join('') + '</table>'
+        : '<h2>' + (c.team ? 'Case study situation' : 'Event situation') + '</h2>' + p(c.situation)) +
+      '<p style="font-size:12px;color:#666;margin-top:30px">Case content &copy; DECA Inc. For chapter practice only; do not post online.</p></body></html>'
+    download((judge ? 'JUDGE-' : '') + c.title.replace(/[^A-Za-z0-9]+/g, '_') + '.html', out)
   }
 
   // ---------- calculator ----------
