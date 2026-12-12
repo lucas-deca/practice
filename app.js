@@ -429,6 +429,7 @@
     students: '<svg viewBox="0 0 24 24"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.3 5 8s1.3 3 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>',
     groups: '<svg viewBox="0 0 24 24"><path d="M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58A2.01 2.01 0 0 0 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85A6.95 6.95 0 0 0 20 14c-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3z"/></svg>',
     adv: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 5 5.6.8-4 3.9.9 5.5L12 14.6 7.1 17.2l.9-5.5-4-3.9 5.6-.8z M5 20h14v2H5z"/></svg>',
+    scases: '<svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3 0-9 1.5-9 4.5V20h12.3A6.5 6.5 0 0 1 15 13.6 12 12 0 0 0 9 13zm9.5 0a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm-.7 6.7-2-2 .9-.9 1.1 1.1 2.5-2.5.9.9z"/></svg>',
     cases: '<svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>',
     add: '<svg viewBox="0 0 24 24"><path d="M15 12c2.2 0 4-1.8 4-4s-1.8-4-4-4-4 1.8-4 4 1.8 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/></svg>'
   }
@@ -510,7 +511,7 @@
   function showAdmin(tab) {
     clearInterval(timerId); test = null; mark('admin'); setBar('Admin'); document.body.className = 'admin'; $('#leg').innerHTML = ''; topright.innerHTML = ''
     if (typeof tab === 'string') adm.tab = tab
-    var nav = [['overview', 'Overview'], ['students', 'Students'], ['groups', 'Groups'], ['adv', 'Advanced groups'], ['cases', 'Case library'], ['add', 'Add students']]
+    var nav = [['overview', 'Overview'], ['students', 'Students'], ['groups', 'Groups'], ['adv', 'Advanced groups'], ['scases', 'Student cases'], ['cases', 'Case library'], ['add', 'Add students']]
     h('<div class="ad-shell"><aside class="ad-side"><div class="ad-brand"><span class="ad-mark">D</span><div><b>DECA Practice</b><small>Admin</small></div></div><nav>' +
       nav.map(function (n) { return '<a href="#" data-t="' + n[0] + '">' + ICON[n[0]] + '<span>' + n[1] + '</span></a>' }).join('') + '</nav>' +
       '<div class="ad-foot"><a href="#" id="ad_stu">Student view</a><a href="#" id="ad_out">Log out</a></div></aside><section class="ad-main"><header class="ad-head"><div><h1 id="ad_h1"></h1><p id="ad_sub"></p></div><div><button class="ad-btn" id="ad_ref">Refresh</button></div></header><div id="ad_c"><div class="ad-load">Loading...</div></div></section></div>')
@@ -525,11 +526,12 @@
   }
   function adDraw() {
     if (!adm.ov) return
-    var meta = { overview: ['Overview', 'How your students are doing across all practice exams'], students: ['Students', 'Everyone with an account, how active they are, and how they are scoring'], groups: ['Groups', 'Put students with similar weaknesses together so you can teach them together'], adv: ['Advanced groups', 'Groups built around one shared weak topic that every member will actually be tested on'], add: ['Add students', 'Create accounts so students can sign in and save their results'], cases: ['Case library', 'Role-play and case-study cases students practice with, and who has practiced them'] }[adm.tab]
+    var meta = { overview: ['Overview', 'How your students are doing across all practice exams'], students: ['Students', 'Everyone with an account, how active they are, and how they are scoring'], groups: ['Groups', 'Put students with similar weaknesses together so you can teach them together'], adv: ['Advanced groups', 'Groups built around one shared weak topic that every member will actually be tested on'], add: ['Add students', 'Create accounts so students can sign in and save their results'], scases: ['Student cases', 'Who is practicing cases with whom right now, and how everyone is scoring'], cases: ['Case library', 'Role-play and case-study cases students practice with, and who has practiced them'] }[adm.tab]
     $('#ad_h1').textContent = meta[0]; $('#ad_sub').textContent = meta[1]
     main.querySelectorAll('[data-t]').forEach(function (a) { a.classList.toggle('on', a.dataset.t === adm.tab) })
     window.scrollTo(0, 0)
-    if (adm.tab === 'overview') adOverview(); else if (adm.tab === 'students') adStudents(); else if (adm.tab === 'groups') adGroups(); else if (adm.tab === 'adv') adAdvanced(); else if (adm.tab === 'cases') adCases(); else adAdd()
+    clearInterval(adLiveT)
+    if (adm.tab === 'overview') adOverview(); else if (adm.tab === 'students') adStudents(); else if (adm.tab === 'groups') adGroups(); else if (adm.tab === 'adv') adAdvanced(); else if (adm.tab === 'cases') adCases(); else if (adm.tab === 'scases') adStudentCases(); else adAdd()
   }
   // charts
   function chDaily(d) {
@@ -864,6 +866,38 @@
       var nm = $('#ge_n').value.trim(); if (!nm) { toast('Give the group a name'); return }
       rpc('admin_save_group', { p_id: g ? g.id : null, p_name: nm, p_note: $('#ge_t').value, p_emails: Object.keys(sel) }).then(function () { m.remove(); adm.sel = {}; adm.tab = 'groups'; return adLoad() }).then(adDraw).then(function () { toast('Group saved') }, function (e) { toast(e.msg) })
     }
+  }
+  function adLiveRounds(box) {
+    rpc('admin_rounds').then(function (L) {
+      box.innerHTML = '<div class="ad-card"><div class="ad-ct"><h2>Live practice rounds</h2><span>' + L.length + ' running &middot; <a href="#" id="lr_ref">refresh</a></span></div>' + (L.length ? '<div class="ad-advl">' + L.map(function (r, i) {
+        var left = r.ends ? Math.max(0, Math.round((Date.parse(r.ends) - Date.parse(r.now)) / 1000)) : null
+        return '<div class="ad-advm"><div><b>' + esc(r.side1 || '?') + '</b> vs <b>' + esc(r.side2 || 'waiting...') + '</b><small>' + (r.team ? 'Team case' : '1 on 1 case') + ' &middot; ' + esc(PHASE[r.phase] || r.phase) + (left != null ? ' &middot; ' + fmt(left * 1000) + ' left' : '') + '</small></div>' + (r.ends ? '<button class="ad-btn" data-sk="' + i + '">Skip timer &#9193;</button>' : '<span class="mut">no timer</span>') + '</div>'
+      }).join('') + '</div>' : '<div class="ad-empty">No rounds running.</div>') + '</div>'
+      var ref = box.querySelector('#lr_ref'); if (ref) ref.onclick = function (ev) { ev.preventDefault(); adLiveRounds(box) }
+      box.querySelectorAll('[data-sk]').forEach(function (b) { b.onclick = function () { b.disabled = true; rpc('round_skip', { p_id: L[+b.dataset.sk].id }).then(function () { toast('Skipped'); adLiveRounds(box) }, function (e) { b.disabled = false; toast(e.msg) }) } })
+    }, function (e) { box.innerHTML = '<div class="ad-card">Could not load rounds: ' + esc(e.msg || '') + '</div>' })
+  }
+  var adLiveT = null
+  function adStudentCases() {
+    clearInterval(adLiveT)
+    $('#ad_c').innerHTML = '<div id="sc_live"></div><div id="sc_rest"><div class="ad-load">Loading...</div></div>'
+    var live = function () { if (adm.tab !== 'scases' || !$('#sc_live')) return clearInterval(adLiveT); adLiveRounds($('#sc_live')) }
+    live(); adLiveT = setInterval(live, 10000)
+    rpc('admin_case_overview').then(function (o) {
+      var S = o.students || [], R = o.recent || [], P = o.pairs || []
+      var did = S.filter(function (x) { return +x.cases_done }), runs = S.reduce(function (a, x) { return a + (+x.runs || 0) }, 0)
+      var scored = R.filter(function (r) { return r.total != null }), avg = scored.length ? Math.round(scored.reduce(function (a, r) { return a + 100 * r.total / r.max }, 0) / scored.length) : null
+      var pct = function (v) { return v == null ? '<span class="mut">-</span>' : '<span class="ad-pct ' + (v >= 70 ? 'g' : v >= 50 ? 'a' : 'r') + '">' + v + '%</span>' }
+      var sorted = S.slice().sort(function (a, b) { return (+b.cases_done || 0) - (+a.cases_done || 0) || String(a.name).localeCompare(b.name) })
+      $('#sc_rest').innerHTML = '<div class="ad-kpis four">' + kpi('Students practicing', did.length, 'of ' + S.length + ' have done a case') + kpi('Case run-throughs', runs, 'all time') +
+        kpi('Avg partner score', avg == null ? '-' : avg + '%', 'last ' + scored.length + ' scored cases', avg != null && avg >= 70 ? 'good' : avg != null && avg < 50 ? 'bad' : '') + kpi('Partnerships', P.filter(function (p) { return p.status === 'active' }).length, P.filter(function (p) { return p.status !== 'active' }).length + ' request(s) pending') + '</div>' +
+        '<div class="ad-grid g2">' + card('Partnerships', P.length ? '<div class="ad-advl">' + P.map(function (p) { return '<div class="ad-advm"><div><b>' + esc(p.a) + '</b> &amp; <b>' + esc(p.b) + '</b><small>' + (p.status === 'active' ? 'partners since ' + ago(p.since) : 'request sent ' + ago(p.since)) + '</small></div>' + (p.in_round ? '<span class="ad-badge blue">In a round</span>' : p.status === 'active' ? '<span class="ad-badge green">Paired</span>' : '<span class="ad-badge gray">Pending</span>') + '</div>' }).join('') + '</div>' : '<div class="ad-empty">No partnerships right now. Partnerships end after each finished case.</div>', 'live') +
+        card('Recently scored cases', R.length ? '<div class="ad-advl">' + R.slice(0, 12).map(function (r) { var v = r.total != null ? Math.round(100 * r.total / r.max) : null; return '<div class="ad-advm"><div><b>' + esc(r.presenter) + '</b> <span class="mut">judged by</span> ' + esc(r.judge) + '<small>' + esc(r.company || r.title) + ' &middot; ' + esc(r.title) + ' &middot; ' + ago(r.at) + (r.live ? ' &middot; live round' : '') + '</small>' + (r.comments ? '<small class="sc-fb">&ldquo;' + esc(r.comments) + '&rdquo;</small>' : '') + '</div>' + pct(v) + '</div>' }).join('') + '</div>' : '<div class="ad-empty">No scored cases yet.</div>', '') + '</div>' +
+        card('Case performance by student', table(['Student', 'Partner', 'Cases done', 'Run-throughs', 'Partner score', 'Self score', 'Judged others', 'Assigned, not done', 'Last case'], sorted.map(function (x) {
+          return ['<a href="#" data-o="' + esc(x.email) + '"><b>' + esc(x.name) + '</b></a><br><small class="mut">' + esc(x.event || 'no event') + '</small>', esc(x.partner || '-'), +x.cases_done || '<span class="mut">0</span>', +x.runs || '<span class="mut">0</span>', pct(x.partner_avg), pct(x.self_avg), +x.judged_others || '<span class="mut">0</span>', +x.open_assigned ? '<span class="ad-badge amber">' + x.open_assigned + '</span>' : '<span class="mut">0</span>', x.last_at ? ago(x.last_at) : '<span class="mut">never</span>']
+        })), 'click a name for details and to assign cases')
+      main.querySelectorAll('#sc_rest [data-o]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); adOpen(a.dataset.o) } })
+    }, function (e) { $('#sc_rest').innerHTML = '<div class="ad-card">Could not load: ' + esc(e && e.msg || 'error') + '</div>' })
   }
   function adCases() {
     $('#ad_c').innerHTML = '<div class="ad-load">Loading case library...</div>'
@@ -1229,7 +1263,7 @@
     var pr = CS.prac[c.id]
     return '<div class="cs-card" data-case="' + esc(c.id) + '"><div class="cs-ct"><b>' + esc(c.company || c.title) + '</b><span>' + esc(c.title) + (c.team ? ' &middot; Team' : '') + '</span></div>' +
       '<p>' + esc(c.summary || '') + '</p><div class="cs-tags">' + (c.areas || []).map(function (a) { return '<span class="cs-tag">' + esc(a) + '</span>' }).join('') +
-      (pr && pr.practiced_at ? '<span class="cs-tag ok">Practiced' + (pr.times > 1 ? ' x' + pr.times : '') + '</span>' : '') + (pr && pr.saved ? '<span class="cs-tag sv">Saved</span>' : '') + (CS.asg || []).filter(function (a) { return a.case_id === c.id }).map(asgTag).join('') + '</div>' +
+      (pr && pr.practiced_at ? '<span class="cs-tag ok">&#10003; Done' + (pr.times > 1 ? ' ' + pr.times + 'x' : '') + '</span>' : '') + (pr && pr.saved ? '<span class="cs-tag sv">Saved</span>' : '') + (CS.asg || []).filter(function (a) { return a.case_id === c.id }).map(asgTag).join('') + '</div>' +
       (m && m.why.length ? '<div class="cs-why">' + m.why.map(esc).join(' &middot; ') + '</div>' : '') + '</div>'
   }
   function wireCards() { main.querySelectorAll('[data-case]').forEach(function (d) { d.onclick = function () { showCase(d.dataset.case) } }) }
@@ -1401,7 +1435,7 @@
       $('#cp_chips').innerHTML = searchChips(q)
       rest('cases?select=' + CASE_LIST + (sp.p.length ? '&' + sp.p.join('&') : '') + '&order=year.desc.nullslast,id&limit=30').then(function (rows) {
         if (my !== seq) return
-        $('#cp_l').innerHTML = rows.length ? rows.map(function (c, i) { return '<label><span><b>' + esc(c.company || c.title) + '</b><small>' + esc(c.title) + ' &middot; ' + esc((c.areas || []).join(', ')) + '</small><small>' + esc(c.summary || '') + '</small></span><button class="ad-btn pri" data-as="' + i + '">Assign</button></label>' }).join('') : '<div class="ad-empty">No cases match.</div>'
+        $('#cp_l').innerHTML = rows.length ? rows.map(function (c, i) { var dn = doneBy[c.id] || 0; return '<label><span><b>' + esc(c.company || c.title) + '</b>' + (dn ? ' <span class="ad-badge green">&#10003; ' + (emails.length === 1 ? 'Done' : 'Done by ' + dn + ' of ' + emails.length) + '</span>' : '') + '<small>' + esc(c.title) + ' &middot; ' + esc((c.areas || []).join(', ')) + '</small><small>' + esc(c.summary || '') + '</small></span><button class="ad-btn pri" data-as="' + i + '">Assign</button></label>' }).join('') : '<div class="ad-empty">No cases match.</div>'
         $('#cp_l').querySelectorAll('[data-as]').forEach(function (b) { b.onclick = function (ev2) {
           ev2.preventDefault(); var c = rows[+b.dataset.as]; b.disabled = true
           rpc('admin_assign_case', { p_emails: emails, p_case_id: c.id, p_note: $('#cp_note').value || null, p_due: $('#cp_due').value || null }).then(function (n) { b.textContent = 'Assigned ✓'; toast((c.company || c.title) + ' assigned to ' + n + ' student' + (n === 1 ? '' : 's')); if (done) done() }, function (e) { b.disabled = false; toast(e.msg) })
@@ -1409,7 +1443,8 @@
       }, function (e) { if (my === seq) $('#cp_l').innerHTML = '<div class="ad-empty">' + esc(e.msg || 'error') + '</div>' })
     }
     var t; $('#cp_q').oninput = function () { clearTimeout(t); t = setTimeout(run, 300) }
-    var go = function () { $('#cp_q').focus(); run() }
+    var doneBy = {}
+    var go = function () { $('#cp_q').focus(); Promise.all(emails.slice(0, 40).map(function (e) { return rpc('admin_case_status', { p_email: e }).catch(function () { return { practiced: [] } }) })).then(function (L) { L.forEach(function (x) { (x.practiced || []).forEach(function (p) { doneBy[p.case_id] = (doneBy[p.case_id] || 0) + 1 }) }); run() }) }
     if (CS.facets) go(); else rpc('case_facets').then(function (f) { CS.facets = f; go() }, go)
   }
   // Practice-cases card inside the admin student drawer
@@ -1418,13 +1453,14 @@
     holder.innerHTML = '<div class="ad-card"><div class="ad-ct"><h2>Practice cases</h2><span>' + (ev ? 'event ' + esc(ev) : 'no event set') + '</span></div><div class="ad-load" style="padding:10px">Loading...</div></div>'
     Promise.all([rpc('admin_case_status', { p_email: email }), CS.facets ? null : rpc('case_facets').then(function (f) { CS.facets = f })]).then(function (r) {
       var stt = r[0], skip = {}, recent = Date.now() - 14 * DAY
+      var doneEver = {}; stt.practiced.forEach(function (p) { doneEver[p.case_id] = 1 })
       stt.assigned.forEach(function (a) { skip[a.case_id] = 1 }); stt.practiced.forEach(function (p) { if (Date.parse(p.practiced_at) > recent) skip[p.case_id] = 1 })
       var E = ev && evInfo(ev)
       var recP = E && E.n ? adRecommend(ev, x.pis, x.areas, skip) : Promise.resolve(null)
       recP.then(function (rec) {
         var pct = function (o) { return o.total != null && o.max ? ' &middot; self-score ' + Math.round(100 * o.total / o.max) + '%' : '' }
         var recHtml = !ev ? '<p class="ad-note">Set this student\'s event to get recommendations.</p>' : !rec ? '<p class="ad-note">There are no cases for ' + esc(ev) + ' in the library.</p>' :
-          rec.slice(0, 3).map(function (z, i) { return '<div class="ad-advm"><div><b>' + esc(z.c.company || z.c.title) + '</b><small>' + esc(z.c.title) + ' &middot; ' + esc((z.c.areas || []).join(', ')) + '</small><small>' + (z.why.length ? esc(z.why.join(' · ')) : 'Newest case for this event') + '</small></div><button class="ad-btn pri" data-ra="' + i + '">Assign</button></div>' }).join('')
+          rec.slice(0, 3).map(function (z, i) { return '<div class="ad-advm"><div><b>' + esc(z.c.company || z.c.title) + '</b>' + (doneEver[z.c.id] ? ' <span class="ad-badge green">&#10003; Done before</span>' : '') + '<small>' + esc(z.c.title) + ' &middot; ' + esc((z.c.areas || []).join(', ')) + '</small><small>' + (z.why.length ? esc(z.why.join(' · ')) : 'Newest case for this event') + '</small></div><button class="ad-btn pri" data-ra="' + i + '">Assign</button></div>' }).join('')
         holder.innerHTML = '<div class="ad-card"><div class="ad-ct"><h2>Practice cases</h2><span>' + (ev ? 'event ' + esc(ev) : 'no event set') + '</span></div>' +
           '<div class="ad-lbl" style="margin-top:4px">Recommended for this student</div><div class="ad-advl">' + recHtml + '</div>' +
           '<div class="ad-lbl" style="margin-top:14px">Assigned (' + stt.assigned.length + ')</div><div class="ad-advl">' + (stt.assigned.length ? stt.assigned.map(function (a, i) {
@@ -1462,6 +1498,14 @@
   function rdLeft() { var st = RD.st; return st && st.ends ? Date.parse(st.ends) - (Date.now() + RD.off) : null }
   function rdTimer() { var ms = rdLeft(), el = $('#rd_clock'); if (el) el.textContent = ms == null ? '' : fmt(Math.max(0, ms)); return ms }
   function rdSet(st) { RD.st = st; RD.off = Date.parse(st.now) - Date.now() }
+  // A score sheet can only be sent when every row has a score and there is written feedback
+  function sheetCheck(c, E, pts, comments) {
+    var rows = caseRows(c, E), left = rows.filter(function (r) { return pts[r.key] == null }).length
+    if (left) return 'Score every row first (' + left + ' left).'
+    if ((comments || '').trim().length < 10) return 'Write some feedback before submitting.'
+    return ''
+  }
+  function doneTag(id) { var p = CS.prac && CS.prac[id]; return p && p.practiced_at ? '<span class="cs-tag ok">&#10003; Done ' + agoD((Date.now() - Date.parse(p.practiced_at)) / DAY) + '</span>' : '' }
   function rdSkip() { var b = this; b.disabled = true; rpc('round_skip', { p_id: RD.st.id }).then(function (s2) { rdSet(s2); RD.key = ''; rdRender() }, function (e) { b.disabled = false; alert(e.msg || 'Could not skip.') }) }
   function startRound(team) { rpc('round_start', { p_team: !!team }).then(function (st) { rdSet(st); showRound() }, function (e) { alert(e.msg || 'Could not start the round.') }) }
   function joinTeamRound(id) { rpc('round_join_team', { p_id: id }).then(function (st) { rdSet(st); showRound() }, function (e) { alert(e.msg || 'Could not join.') }) }
@@ -1469,6 +1513,7 @@
     mark('round'); clearInterval(timerId); test = null
     setBar('Practice Round', 'study'); topright.innerHTML = '<button id="home">Test list</button>'; $('#home').onclick = function () { showList() }
     var boot = RD.st ? Promise.resolve(RD.st) : rpc('round_current')
+    if (!CS.prac) csLoad().catch(function () {})
     h('<div class="sc-load">Loading round...</div>')
     Promise.all([boot, CS.facets ? null : rpc('case_facets').then(function (f) { CS.facets = f })]).then(function (r) {
       var st = r[0]; if (!st) { RD.st = null; return showCases('partner') }
@@ -1492,7 +1537,7 @@
     var reading = (ph === 'read1' && me === second) || (ph === 'read2' && me === first)
     var judgingNow = (ph === 'present1' && me === second) || (ph === 'present2' && me === first)
     var steps = ['lobby', 'prep', 'vote', 'read1', 'present1', 'read2', 'present2', 'grade', 'done']
-    var head = '<style>' + CASE_CSS + '</style><div class="rd-head"><div><div class="rd-kind">' + (st.team ? 'Team case' : '1 on 1 case') + ' &middot; Side 1: ' + esc(rdNames(st, 1)) + ' &middot; Side 2: ' + esc(rdNames(st, 2)) + '</div><h2>' + PHASE[ph] + '</h2></div><div class="rd-clockwrap">' + (st.testing && st.ends ? '<button class="sc-btn rd-skip" id="rd_skip" title="Testing mode only">Skip timer &#9193;</button>' : '') + '<div class="rd-clock" id="rd_clock"></div></div></div>' + (st.testing ? '<div class="rd-testing">TESTING MODE: anyone in a round can skip timers.</div>' : '') +
+    var head = '<style>' + CASE_CSS + '</style><div class="rd-head"><div><div class="rd-kind">' + (st.team ? 'Team case' : '1 on 1 case') + ' &middot; Side 1: ' + esc(rdNames(st, 1)) + ' &middot; Side 2: ' + esc(rdNames(st, 2)) + '</div><h2>' + PHASE[ph] + '</h2></div><div class="rd-clockwrap">' + (st.testing && st.ends ? '<button class="sc-btn rd-skip" id="rd_skip" title="Testing mode only">Skip timer &#9193;</button>' : '') + '<div class="rd-clock" id="rd_clock"></div></div></div>' + (st.testing ? '<div class="rd-testing">ADMIN: you can skip timers in this round.</div>' : '') +
       '<div class="rd-steps">' + steps.map(function (s, i) { var cur = steps.indexOf(ph); return '<i class="' + (i < cur ? 'done' : i === cur ? 'on' : '') + '" title="' + PHASE[s] + '"></i>' }).join('') + '</div>'
     var foot = ph === 'done' || ph === 'cancelled' ? '' : '<p class="rd-foot"><a href="#" id="rd_leave">Leave this round</a></p>'
     var notesRO = function (title) { return '<div class="box"><h3>' + (title || 'Your notes') + '</h3><div class="body"><div class="rd-notes-ro">' + (st.notes ? esc(st.notes) : '<span class="mut">You didn\'t type notes. Use your paper notes.</span>') + '</div><p class="sc-sub">Notes are locked while presenting.</p></div></div>' }
@@ -1510,7 +1555,7 @@
       if ($('#rd_submit')) $('#rd_submit').onclick = function () {
         var p = RD.pts[target] || {}, rows = caseRows(c, E), tot = 0, max = 0, n = 0, b = this
         rows.forEach(function (r) { max += r.scale[3][1]; if (p[r.key] != null) { tot += p[r.key]; n++ } })
-        if (n < rows.length && !confirm((rows.length - n) + ' row(s) are not scored yet. Submit anyway?')) return
+        var bad = sheetCheck(c, E, p, RD.com[target]); if (bad) { $('#rd_msg').textContent = bad; return }
         b.disabled = true
         rpc('round_grade', { p_id: st.id, p_pts: p, p_total: n ? tot : null, p_max: max, p_comments: RD.com[target] || null }).then(function (s2) { rdSet(s2); RD.key = ''; rdRender(); toast('Score sent') }, function (e) { b.disabled = false; $('#rd_msg').textContent = e.msg || 'Could not submit.' })
       }
@@ -1544,9 +1589,8 @@
         h(head + '<div class="box"><h3>Results</h3><div class="body">' + [1, 2].map(function (sd) {
           var x = bySide(sd), c = C[sd - 1]
           return '<div class="rd-res"><div><b>' + esc(rdNames(st, sd)) + '</b><small>' + esc(c ? (c.company || c.title) + ' (' + c.title + ')' : '') + '</small></div><div class="rd-score">' + (x && x.total != null ? x.total + '<small>/ ' + x.max + '</small>' : '-') + '</div>' + (x && x.comments ? '<div class="cs-jc">' + esc(x.comments) + '</div>' : '') + '</div>'
-        }).join('') + '<p class="sc-sub">Scores are saved to each presenter\'s case history (open the case and look under "Scores from your partner").</p><div class="sc-act"><button class="sc-btn pri" id="rd_again">Start another round</button><button class="sc-btn" id="rd_back">Back to Partner</button>' + (myCaseId ? '<button class="sc-btn" id="rd_mycase">Open my case</button>' : '') + '</div></div></div>')
-        $('#rd_back').onclick = function () { RD.st = null; clearInterval(timerId); showCases('partner') }
-        $('#rd_again').onclick = function () { clearInterval(timerId); RD.st = null; startRound(st.team) }
+        }).join('') + '<p class="sc-sub">Scores are saved to each presenter\'s case history (open the case and look under "Scores from your partner").</p><p class="sc-sub">This case is finished, so your partnership has ended. Pick a partner again for your next case.</p><div class="sc-act"><button class="sc-btn pri" id="rd_end">End case</button>' + (myCaseId ? '<button class="sc-btn" id="rd_mycase">Open my case</button>' : '') + '</div></div></div>')
+        $('#rd_end').onclick = function () { clearInterval(timerId); RD.st = null; CS.prac = null; csLoad(true).then(function () { showCases('rec') }, function () { showCases('rec') }) }
         if ($('#rd_mycase')) $('#rd_mycase').onclick = function () { clearInterval(timerId); RD.st = null; showCase(myCaseId) }
       })
     }
@@ -1602,7 +1646,7 @@
         var sp = searchParams(q), extra = st.team ? ['event=like.*TDM'] : []
         rest('cases?select=' + CASE_LIST + (sp.p.concat(extra).length ? '&' + sp.p.concat(extra).join('&') : '') + '&order=year.desc.nullslast,id&limit=15').then(function (rows) {
           if (my !== seq || !$('#rd_list')) return
-          $('#rd_list').innerHTML = rows.length ? rows.map(function (c, i) { return '<div class="cs-prow"><div><b>' + esc(c.company || c.title) + '</b><small>' + esc(c.title) + ' &middot; ' + esc((c.areas || []).join(', ')) + '</small></div>' + (c.id === mine ? '<span class="cs-tag ok">Picked</span>' : '<button class="sc-btn" data-pk="' + i + '">Pick</button>') + '</div>' }).join('') : '<p class="sc-st" style="padding:10px">No cases match.</p>'
+          $('#rd_list').innerHTML = rows.length ? rows.map(function (c, i) { return '<div class="cs-prow"><div><b>' + esc(c.company || c.title) + '</b><small>' + esc(c.title) + ' &middot; ' + esc((c.areas || []).join(', ')) + '</small></div>' + doneTag(c.id) + (c.id === mine ? '<span class="cs-tag sv">Picked</span>' : '<button class="sc-btn" data-pk="' + i + '">Pick</button>') + '</div>' }).join('') : '<p class="sc-st" style="padding:10px">No cases match.</p>'
           $('#rd_list').querySelectorAll('[data-pk]').forEach(function (b) { b.onclick = function () { b.disabled = true; rpc('round_set', { p_id: st.id, p_case: rows[+b.dataset.pk].id, p_ready: null }).then(function (s2) { rdSet(s2); RD.key = ''; rdRender() }, function (e) { b.disabled = false; alert(e.msg) }) } })
         })
       }
@@ -1740,7 +1784,16 @@
     '.cd-js{width:52px;font-weight:bold;font-size:14px}.cd-r.sel{background:#fff6d6}.cd-pt{font:inherit;border:0;background:none;padding:2px 3px;cursor:pointer;border-radius:3px;color:#000}.cd-pt:hover{background:#e3ecfa}.cd-pt.on{background:#1f5aa6;color:#fff}' +
     '.cd-dash{color:#999}.cd-tip{font:13px Arial,Helvetica,sans-serif;color:#555;margin:0 0 8px}' +
     '@media(max-width:700px){.cd-page{padding:56px 18px 70px}.cd-foot{left:18px;right:18px}.cd-top{flex-direction:column;gap:10px}.cd-fh{flex-direction:column}.cd-form{font-size:11px}}' +
-    '@media print{.cd-page{box-shadow:none;margin:0;page-break-after:always;max-width:none;min-height:9.5in}}'
+    '@page{size:letter;margin:.5in .65in .55in}' +
+    '@media print{body{background:#fff!important;padding:0!important;margin:0!important}' +
+    '.cd-page{box-shadow:none;margin:0;padding:0;max-width:none;width:auto;min-height:0;position:static;break-after:page;page-break-after:always;font-size:12pt}' +
+    '.cd-page:last-child{break-after:auto;page-break-after:auto}' +
+    '.cd-code{position:static;float:none;text-align:right;margin:0 0 6px;font-size:9pt}.cd-top{margin-top:0;break-inside:avoid}.cd-logo{width:200px}' +
+    '.cd-foot{position:static;display:flex;margin-top:16px;padding-top:4px;border-top:1px solid #bbb;font-size:7.5pt;color:#444}' +
+    '.cd-h{break-after:avoid;page-break-after:avoid}.cd-title{break-after:avoid}.cd-body p,.cd-ul li,.cd-ol li{orphans:3;widows:3}' +
+    '.cd-ul li,.cd-ol li{break-inside:avoid}.cd-form{font-size:9pt}.cd-form tr{break-inside:avoid;page-break-inside:avoid}.cd-form thead{display:table-header-group}' +
+    '.cd-form td{padding:4px 3px}.cd-pt{padding:0 1px;background:none!important;color:#000!important}.cd-pt.on{outline:1.5px solid #000;border-radius:50%}.cd-dash{color:#000}' +
+    '.cd-band td,.cd-tot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}.cd-r.sel{background:none}.cd-hq{background:none;box-shadow:none;border-left:0;padding-left:0!important}.cd-tag,.cd-tip{display:none}}'
   function ratingLevels(c, E, pts) {
     var lv = {}; caseRows(c, E).forEach(function (r) { if (r.pi == null || pts[r.key] == null) return; r.scale.forEach(function (rg, i) { if (pts[r.key] >= rg[0] && pts[r.key] <= rg[1]) lv[r.pi] = i }) }); return lv
   }
@@ -1800,7 +1853,7 @@
       if (judging) {
         $('#cs_submit').onclick = function () {
           var t = tally(), b = this
-          if (!t.n && !confirm('You have not scored any rows. Send comments only?')) return
+          var bad = sheetCheck(c, E, pts, $('#cs_notes').value); if (bad) { $('#cs_msg').textContent = bad; return }
           b.disabled = true
           rpc('partner_submit_judging', { p_case_id: c.id, p_presenter: PT.user_id, p_pts: pts, p_total: t.n ? t.tot : null, p_max: t.max, p_comments: $('#cs_notes').value || null }).then(function () {
             $('#cs_msg').textContent = 'Sent to ' + PT.name + (t.n ? ': ' + t.tot + ' / ' + t.max : '') + '.'; b.textContent = 'Sent ✓'
@@ -1869,7 +1922,7 @@
       var list = Object.keys(ids)
       return (list.length ? rest('cases?select=' + CASE_LIST + '&id=in.(' + list.map(function (x) { return encodeURIComponent('"' + x + '"') }).join(',') + ')') : Promise.resolve([])).then(function (rows) {
         var byId = {}; rows.forEach(function (c) { byId[c.id] = c })
-        var card = function (c, extra) { return '<div class="cs-card pt"><div class="cs-ct"><b>' + esc(c.company || c.title) + '</b><span>' + esc(c.title) + '</span></div><p>' + esc(c.summary || '') + '</p>' + (extra || '') + '<div class="sc-act" style="margin:4px 0 0"><button class="sc-btn pri" data-jd="' + esc(c.id) + '">Judge ' + esc(A.name.split(' ')[0]) + '</button><button class="sc-btn" data-op="' + esc(c.id) + '">Open</button></div></div>' }
+        var card = function (c, extra) { return '<div class="cs-card pt"><div class="cs-ct"><b>' + esc(c.company || c.title) + '</b><span>' + esc(c.title) + '</span></div><p>' + esc(c.summary || '') + '</p>' + (extra || '') + (pm[c.id] && pm[c.id].practiced_at ? '<div class="cs-tags"><span class="cs-tag ok">&#10003; ' + esc(A.name.split(' ')[0]) + ' has done this</span></div>' : '') + doneTag(c.id).replace('Done ', 'You did this ') + '<div class="sc-act" style="margin:4px 0 0"><button class="sc-btn pri" data-jd="' + esc(c.id) + '">Judge ' + esc(A.name.split(' ')[0]) + '</button><button class="sc-btn" data-op="' + esc(c.id) + '">Open</button></div></div>' }
         var openAsg = asg.filter(function (a) { var p = pm[a.case_id]; return !(p && p.practiced_at && Date.parse(p.practiced_at) >= Date.parse(a.assigned_at)) && byId[a.case_id] })
         var saved = prac.filter(function (p) { return p.saved && !p.practiced_at && byId[p.case_id] })
         var got = J.filter(function (j) { return j.presenter === uid() }), gave = J.filter(function (j) { return j.judge === uid() })
