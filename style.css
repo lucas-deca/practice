@@ -397,3 +397,9 @@ body.admin .ad-pick label .ad-btn{flex:none}
 .rd-clockwrap{display:flex;align-items:center;gap:12px}.rd-skip{background:#fff4e5!important;border-color:#f0b400!important;color:#7a4a00!important;font-weight:700}
 .rd-testing{background:repeating-linear-gradient(45deg,#fff4e5,#fff4e5 10px,#ffe9c7 10px,#ffe9c7 20px);border:1px solid #f0b400;color:#7a4a00;font-weight:700;font-size:13px;text-align:center;border-radius:6px;padding:5px;margin:0 0 10px}
 body.admin .sc-fb{display:block;color:#475569;font-style:italic;margin-top:2px}
+body.admin a.ad-link{color:#0f172a;text-decoration:none;font-weight:600}body.admin a.ad-link:hover{color:#2563eb;text-decoration:underline}
+body.admin .sc-ev{display:block;color:#64748b;font-size:12px;margin-top:2px}
+body.admin .sc-by{color:#64748b;font-weight:400}
+body.admin .ad-grid.sc-top{align-items:start}
+body.admin .sc-recent{max-height:430px;overflow:auto;padding-right:4px}
+body.admin .sc-line b{display:inline}body.admin .sc-line{font-size:14px}
