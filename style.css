@@ -358,3 +358,14 @@ body.study .box .body{padding:16px 24px}
 .cs-chips span{background:#e8f0fe;color:#1d3f8a;border-radius:99px;padding:2px 9px;font-weight:700}
 body.admin .ad-pick label span small{display:block}
 body.admin .ad-pick label .ad-btn{flex:none}
+.cs-dot{background:#d9534f;color:#fff;border-radius:99px;padding:0 7px;font-size:12px;margin-left:4px}
+.cs-judgebar{background:#fff4e5;border:1px solid #f5d0a0;color:#7a4a00;border-radius:6px;padding:10px 14px;margin:0 0 10px}
+.cs-view{background:#e8f0fe;border:1px solid #c5d6f8;color:#1d3f8a;border-radius:6px;padding:8px 12px;margin:0 0 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cs-jrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eceff3;flex-wrap:wrap}
+.cs-jrow:last-child{border:0}.cs-jc{margin-top:4px;color:#343a40;white-space:pre-wrap}
+.cs-in{padding:8px 10px;border:1px solid #ccc;border-radius:4px;font:inherit;width:300px;max-width:100%}
+.cs-card.pt{cursor:default}
+.cs-plist{border:1px solid #dee2e6;border-radius:6px;margin-top:10px;max-height:420px;overflow:auto}
+.cs-prow{display:flex;align-items:center;gap:12px;padding:9px 12px;border-bottom:1px solid #eceff3}
+.cs-prow:last-child{border:0}.cs-prow>div{flex:1;min-width:0}.cs-prow small{display:block;color:#6c757d;font-size:13px}.cs-prow.off{opacity:.55}
+.cs-av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex:none}
