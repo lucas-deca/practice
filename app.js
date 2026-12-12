@@ -123,7 +123,7 @@
   function examById(id) { return IDX.exams.filter(function (e) { return e.id === id })[0] }
   function files(list) { var f = {}; list.forEach(function (e) { f[e.file] = 1 }); return Object.keys(f) }
 
-  function logout() { CS.ev = undefined; CS.prac = null; CS.facets = null; setSess(null); st = { user: { name: '', school: '' }, results: {}, hist: [], pending: [], active: null }; LS = 'decaweb.v1'; showLogin() }
+  function logout() { CS.ev = undefined; CS.prac = null; CS.facets = null; CS.partner = null; CS.asg = null; setSess(null); st = { user: { name: '', school: '' }, results: {}, hist: [], pending: [], active: null }; LS = 'decaweb.v1'; showLogin() }
 
   // ---------- sign-on ----------
   function showLogin() {
@@ -192,6 +192,7 @@
         if (n && b) { b.innerHTML = '<div class="note2" style="background:#fff4e5;border-color:#f5d0a0;color:#7a4a00"><b>Practice cases:</b> your advisor assigned you ' + n + ' case' + (n === 1 ? '' : 's') + '. <button id="asg_go" class="bb">Open</button></div>'; $('#asg_go').onclick = function () { showCases('rec') } }
       })
     }).catch(function () {})
+    if (uid()) rpc('my_partner').then(function (p) { var n = p && p.incoming ? p.incoming.length : 0, b = $('#asg_banner'); if (!n || !b) return; var d = document.createElement('div'); d.className = 'note2'; d.style.cssText = 'background:#eefaf0;border-color:#bfe5c6;color:#1e5b2a'; d.innerHTML = '<b>Practice partner:</b> ' + esc(p.incoming[0].name) + (n > 1 ? ' and ' + (n - 1) + ' other' + (n > 2 ? 's' : '') : '') + ' asked to be your partner. <button class="bb">Answer</button>'; d.querySelector('button').onclick = function () { showCases('partner') }; b.appendChild(d) }).catch(function () {})
     if ($('#adm')) $('#adm').onclick = function () { showAdmin() }
     if (st.active) { $('#resume').onclick = resume; $('#drop').onclick = function () { clearProgress(st.active && st.active.id); st.active = null; save(); showList() } }
     main.querySelectorAll('[data-c]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); clusterOpen[a.dataset.c] = !clusterOpen[a.dataset.c]; var y = window.scrollY; showList(); window.scrollTo(0, y) } })
@@ -1188,6 +1189,7 @@
     if (!CS.facets || force) jobs.push(rpc('case_facets').then(function (f) { CS.facets = f }))
     CS.ev = (st.user && st.user.event) || null
     if (!CS.prac || force) jobs.push(rest('case_practice?select=case_id,saved,practiced_at,times,ratings,notes&user_id=eq.' + uid()).then(function (r) { CS.prac = {}; r.forEach(function (p) { CS.prac[p.case_id] = p }) }))
+    jobs.push(rpc('my_partner').then(function (p) { CS.partner = p || { incoming: [], outgoing: [] } }, function () { CS.partner = { incoming: [], outgoing: [] } }))
     jobs.push(rest('case_assignments?select=case_id,note,due_on,assigned_at&user_id=eq.' + uid() + '&order=assigned_at.desc').then(function (r) { CS.asg = r }, function () { CS.asg = [] }))
     return Promise.all(jobs)
   }
@@ -1212,14 +1214,14 @@
     clearInterval(timerId); test = null; setBar('Practice Cases', 'study')
     topright.innerHTML = '<button id="home">Test list</button> <button id="stc">PI Study</button>'
     $('#home').onclick = showList; $('#stc').onclick = showStudy
-    return '<div class="cs-tabs"><a href="#" data-tab="rec" class="' + (active === 'rec' ? 'on' : '') + '">Recommended for you</a><a href="#" data-tab="all" class="' + (active === 'all' ? 'on' : '') + '">Browse all cases</a><a href="#" data-tab="mine" class="' + (active === 'mine' ? 'on' : '') + '">My practice</a></div>'
+    return '<div class="cs-tabs"><a href="#" data-tab="rec" class="' + (active === 'rec' ? 'on' : '') + '">Recommended for you</a><a href="#" data-tab="all" class="' + (active === 'all' ? 'on' : '') + '">Browse all cases</a><a href="#" data-tab="mine" class="' + (active === 'mine' ? 'on' : '') + '">My practice</a><a href="#" data-tab="partner" class="' + (active === 'partner' ? 'on' : '') + '">Partner' + (CS.partner && CS.partner.incoming && CS.partner.incoming.length ? ' <span class="cs-dot">' + CS.partner.incoming.length + '</span>' : '') + '</a></div>'
   }
   function csWire() { main.querySelectorAll('[data-tab]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); CS.tab = a.dataset.tab; showCases() } }) }
   function csErr(e) { h('<div class="box"><h3>Practice Cases</h3><div class="body">Could not load cases: ' + esc(e && e.msg || 'network error') + '<p><button class="sc-btn" id="cs_retry">Try again</button></p></div></div>'); $('#cs_retry').onclick = function () { showCases() } }
   function showCases(tab) {
     if (typeof tab === 'string') CS.tab = tab
     mark('cases'); csShell(CS.tab); h('<div class="sc-load">Loading cases...</div>')
-    csLoad().then(function () { if (CS.tab === 'all') csBrowse(); else if (CS.tab === 'mine') csMine(); else csRec() }, csErr)
+    csLoad().then(function () { if (CS.tab === 'all') csBrowse(); else if (CS.tab === 'mine') csMine(); else if (CS.tab === 'partner') csPartner(); else csRec() }, csErr)
   }
   function caseCard(c, m) {
     var pr = CS.prac[c.id]
@@ -1427,12 +1429,23 @@
             return '<div class="ad-advm"><div><b>' + esc(a.company || a.title) + '</b><small>' + esc(a.title) + (a.due_on ? ' &middot; due ' + esc(a.due_on) : '') + (a.note ? ' &middot; ' + esc(a.note) : '') + '</small></div>' +
               (a.done ? '<span class="ad-badge green">Done' + pct(a) + '</span>' : '<span class="ad-badge ' + (a.due_on && Date.parse(a.due_on + 'T23:59') < Date.now() ? 'red">Overdue' : 'gray">Not yet') + '</span>') + '<button class="ad-x" title="Unassign" data-un="' + i + '">&times;</button></div>'
           }).join('') : '<span class="mut">Nothing assigned.</span>') + '</div>' +
-          '<div class="ad-row" style="margin-top:10px"><button class="ad-btn" id="dp_asg">Assign another case</button></div>' +
+          '<div class="ad-row" style="margin-top:10px"><button class="ad-btn" id="dp_asg">Assign another case</button><button class="ad-btn" id="dp_pt">Set partner</button></div>' +
+          '<p class="ad-note" id="dp_ptl" style="margin:8px 0 0"></p>' +
           (stt.practiced.length ? '<div class="ad-lbl" style="margin-top:14px">Practiced (' + stt.practiced.length + ')</div>' + table(['Case', 'Times', 'Self-score', 'When'], stt.practiced.slice(0, 8).map(function (p) { return [esc(p.company || p.title) + '<br><small class="mut">' + esc(p.title) + '</small>', p.times, p.total != null && p.max ? Math.round(100 * p.total / p.max) + '%' : '-', ago(p.practiced_at)] })) : '') + '</div>'
         var again = function () { adCaseCard(email, x, holder) }
         holder.querySelectorAll('[data-ra]').forEach(function (b) { b.onclick = function () { var c = rec[+b.dataset.ra].c; b.disabled = true; rpc('admin_assign_case', { p_emails: [email], p_case_id: c.id }).then(function () { toast('Case assigned'); again() }, function (e) { b.disabled = false; toast(e.msg) }) } })
         holder.querySelectorAll('[data-un]').forEach(function (b) { b.onclick = function () { var a = stt.assigned[+b.dataset.un]; rpc('admin_unassign_case', { p_email: email, p_case_id: a.case_id }).then(function () { toast('Unassigned'); again() }, function (e) { toast(e.msg) }) } })
         holder.querySelector('#dp_asg').onclick = function () { adCasePicker([email], ev, again) }
+        var nameOf = function (e) { var r2 = adm.rows.filter(function (x) { return x.email === e })[0]; return r2 ? r2.name : e }
+        rpc('admin_partners').then(function (L) {
+          var mineP = (L || []).filter(function (p) { return p.a === email || p.b === email }), act = mineP.filter(function (p) { return p.status === 'active' })[0], el = holder.querySelector('#dp_ptl')
+          if (el) el.innerHTML = act ? 'Partner: <b>' + esc(nameOf(act.a === email ? act.b : act.a)) + '</b> &middot; ' + act.judgings + ' judged role-play' + (act.judgings === 1 ? '' : 's') : mineP.length ? 'Partner request pending' : 'No practice partner'
+          holder.querySelector('#dp_pt').onclick = function () {
+            adModal({ title: 'Practice partner', text: 'Email of the student to pair with (leave blank to remove their partner). This replaces any current partner for both students.', input: act ? (act.a === email ? act.b : act.a) : '', ok: 'Save' }).then(function (v) {
+              if (v == null) return; rpc('admin_set_partner', { p_email: email, p_partner_email: v.trim() || null }).then(function () { toast(v.trim() ? 'Partners set' : 'Partner removed'); again() }, function (e) { toast(e.msg) })
+            })
+          }
+        }, function () {})
       })
     }).catch(function (e) { holder.innerHTML = '<div class="ad-card">Could not load cases: ' + esc(e && e.msg || 'error') + '</div>' })
   }
@@ -1550,30 +1563,49 @@
   function ratingLevels(c, E, pts) {
     var lv = {}; caseRows(c, E).forEach(function (r) { if (r.pi == null || pts[r.key] == null) return; r.scale.forEach(function (rg, i) { if (pts[r.key] >= rg[0] && pts[r.key] <= rg[1]) lv[r.pi] = i }) }); return lv
   }
-  function showCase(id) {
-    mark('case', id); var head = csShell('')
+  // mode: undefined (practice it yourself) or { judge: true } (score your partner on this case)
+  function showCase(id, mode) {
+    var judging = !!(mode && mode.judge), PT = CS.partner && CS.partner.active
+    if (!judging) mark('case', id)
+    var head = csShell('')
     h(head + '<div class="sc-load">Loading case...</div>'); csWire()
     Promise.all([rest('cases?select=*&id=eq.' + encodeURIComponent(id)), csLoad()]).then(function (r) {
+      PT = CS.partner && CS.partner.active
+      if (judging && !PT) judging = false
       var c = r[0][0]; if (!c) { h(head + '<div class="box"><div class="body">This case is no longer in the library.</div></div>'); csWire(); return }
       var E = evInfo(c.event) || { name: c.event, cluster: '', category: '' }, k = caseKind(c, E), prep = k.team ? 30 : 10, pres = k.team ? 15 : 10
       var P = {}; piStats().forEach(function (p) { P[p.code] = p })
       var pr = CS.prac[c.id] || { saved: false, times: 0, ratings: {}, notes: '' }
-      var pts = (pr.ratings && pr.ratings.pts) ? Object.assign({}, pr.ratings.pts) : {}, showJ = false
-      var piTag = function (p) { var s = p.c && P[p.c]; return p.c ? ' <a href="#" class="cd-tag" data-pi="' + esc(p.c) + '" title="Open in PI Study">' + esc(p.c) + (s ? ' &middot; ' + s.status : '') + '</a>' : '' }
+      var mine = (pr.ratings && pr.ratings.pts) ? Object.assign({}, pr.ratings.pts) : {}
+      var pts = judging ? {} : mine, showJ = judging, viewing = null, scores = []
+      var piTag = function (p) { var s = !judging && p.c && P[p.c]; return p.c ? ' <a href="#" class="cd-tag" data-pi="' + esc(p.c) + '" title="Open in PI Study">' + esc(p.c) + (s ? ' &middot; ' + s.status : '') + '</a>' : '' }
       var draw = function () {
-        $('#cs_doc').innerHTML = caseDoc(c, E, { judge: showJ, form: true, live: true, pts: pts, piTag: piTag, who: st.user.name, sid: st.user.sid })
+        var shown = viewing ? viewing.pts : pts
+        $('#cs_doc').innerHTML = caseDoc(c, E, { judge: showJ, form: true, live: !viewing, pts: shown, piTag: piTag, who: judging ? PT.name : st.user.name, sid: judging ? '' : st.user.sid })
         main.querySelectorAll('[data-pi]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); if (P[a.dataset.pi]) showPI(a.dataset.pi); else { CS.f.pi = a.dataset.pi; CS.page = 0; showCases('all') } } })
         main.querySelectorAll('.cd-pt[data-row]').forEach(function (b) { b.onclick = function () { var k2 = b.dataset.row, v = +b.dataset.v; if (pts[k2] === v) delete pts[k2]; else pts[k2] = v; var y = window.scrollY; draw(); window.scrollTo(0, y) } })
+        var vb = $('#cs_viewing'); if (vb) vb.innerHTML = viewing ? '<div class="cs-view">Showing <b>' + esc(viewing.by) + '</b>\'s scores from ' + esc(new Date(viewing.at).toLocaleDateString()) + ' on the form. <button class="sc-btn" id="cs_mine">Back to my own scoring</button></div>' : ''
+        if ($('#cs_mine')) $('#cs_mine').onclick = function () { viewing = null; draw() }
       }
-      h(head + '<style>' + CASE_CSS + '</style><div class="cs-bar"><button class="sc-btn" id="cs_back">&larr; Back</button><button class="sc-btn pri" id="cs_timer">Start ' + prep + '-min prep</button><span id="cs_clock" class="cs-clock"></span>' +
-        '<button class="sc-btn" id="cs_rev">Show judge pages</button><button class="sc-btn" id="cs_save">' + (pr.saved ? 'Saved &#10003;' : 'Save for later') + '</button><button class="sc-btn" id="cs_print">Print</button><button class="sc-btn" id="cs_dl">Download</button></div>' +
-        '<div class="cs-docwrap" id="cs_doc"></div>' +
-        '<div class="box cs-after"><h3>After you present</h3><div class="body"><p class="sc-sub">Score yourself on the evaluation form above, add notes, then mark the case practiced. Your score and notes are saved to your account.</p>' +
-        '<textarea id="cs_notes" rows="3" placeholder="Notes: what to do better next time">' + esc(pr.notes || '') + '</textarea>' +
-        '<div class="sc-act"><button class="sc-btn pri" id="cs_done">Mark practiced' + (pr.times ? ' (done ' + pr.times + 'x)' : '') + '</button><span id="cs_msg" class="sc-st"></span></div></div></div>')
+      var tally = function () { var rows = caseRows(c, E), tot = 0, max = 0, n = 0; rows.forEach(function (r2) { max += r2.scale[3][1]; if (pts[r2.key] != null) { tot += pts[r2.key]; n++ } }); return { tot: tot, max: max, n: n, rows: rows.length } }
+      var after = judging
+        ? '<div class="box cs-after"><h3>Judging ' + esc(PT.name) + '</h3><div class="body"><p class="sc-sub">Read the judge pages, run the role-play with ' + esc(PT.name) + ', then score each row on the evaluation form above. Your score and comments go to them and count as a practice of this case.</p>' +
+          '<textarea id="cs_notes" rows="4" placeholder="Comments for ' + esc(PT.name) + ': what went well, what to fix"></textarea>' +
+          '<div class="sc-act"><button class="sc-btn pri" id="cs_submit">Send score to ' + esc(PT.name) + '</button><span id="cs_msg" class="sc-st"></span></div></div></div>'
+        : '<div id="cs_scores"></div><div class="box cs-after"><h3>After you present</h3><div class="body"><p class="sc-sub">Score yourself on the evaluation form above, add notes, then mark the case practiced. Your score and notes are saved to your account.</p>' +
+          '<textarea id="cs_notes" rows="3" placeholder="Notes: what to do better next time">' + esc(pr.notes || '') + '</textarea>' +
+          '<div class="sc-act"><button class="sc-btn pri" id="cs_done">Mark practiced' + (pr.times ? ' (done ' + pr.times + 'x)' : '') + '</button><span id="cs_msg" class="sc-st"></span></div></div></div>'
+      h(head + '<style>' + CASE_CSS + '</style>' + (judging ? '<div class="cs-judgebar">Judge mode: you are scoring <b>' + esc(PT.name) + '</b>. Judge pages are showing; don\'t let them see this screen.</div>' : '') +
+        '<div class="cs-bar"><button class="sc-btn" id="cs_back">&larr; Back</button><button class="sc-btn pri" id="cs_timer">Start ' + prep + '-min prep</button><span id="cs_clock" class="cs-clock"></span>' +
+        '<button class="sc-btn" id="cs_rev">' + (showJ ? 'Hide judge pages' : 'Show judge pages') + '</button>' + (judging ? '' : '<button class="sc-btn" id="cs_save">' + (pr.saved ? 'Saved &#10003;' : 'Save for later') + '</button>') +
+        (PT && !judging ? '<button class="sc-btn" id="cs_judge">Judge ' + esc(PT.name.split(' ')[0]) + ' on this case</button>' : '') + (judging ? '<button class="sc-btn" id="cs_self">Practice it myself</button>' : '') +
+        '<button class="sc-btn" id="cs_print">Print</button><button class="sc-btn" id="cs_dl">Download</button></div><div id="cs_viewing"></div>' +
+        '<div class="cs-docwrap" id="cs_doc"></div>' + after)
       csWire(); draw()
       $('#cs_back').onclick = function () { history.length > 1 ? history.back() : showCases() }
       $('#cs_rev').onclick = function () { showJ = !showJ; this.textContent = showJ ? 'Hide judge pages' : 'Show judge pages'; draw(); if (showJ) { var pgs = main.querySelectorAll('.cd-page'); if (pgs[2]) pgs[2].scrollIntoView({ behavior: 'smooth' }) } }
+      if ($('#cs_judge')) $('#cs_judge').onclick = function () { showCase(c.id, { judge: true }) }
+      if ($('#cs_self')) $('#cs_self').onclick = function () { showCase(c.id) }
       var phase = 0, end = 0
       $('#cs_timer').onclick = function () {
         clearInterval(timerId); phase = phase === 1 ? 2 : 1; end = Date.now() + (phase === 1 ? prep : pres) * 60000
@@ -1582,21 +1614,98 @@
         var tick = function () { var c2 = $('#cs_clock'); if (!c2) return clearInterval(timerId); var ms = end - Date.now(); c2.textContent = (ms >= 0 ? '' : '+') + fmt(Math.abs(ms)); c2.classList.toggle('over', ms < 0) }
         timerId = setInterval(tick, 1000); tick()
       }
+      $('#cs_print').onclick = function () { window.print() }
+      $('#cs_dl').onclick = function () { downloadCase(c, E, showJ) }
+      if (judging) {
+        $('#cs_submit').onclick = function () {
+          var t = tally(), b = this
+          if (!t.n && !confirm('You have not scored any rows. Send comments only?')) return
+          b.disabled = true
+          rpc('partner_submit_judging', { p_case_id: c.id, p_presenter: PT.user_id, p_pts: pts, p_total: t.n ? t.tot : null, p_max: t.max, p_comments: $('#cs_notes').value || null }).then(function () {
+            $('#cs_msg').textContent = 'Sent to ' + PT.name + (t.n ? ': ' + t.tot + ' / ' + t.max : '') + '.'; b.textContent = 'Sent ✓'
+          }, function (e) { b.disabled = false; $('#cs_msg').textContent = 'Could not send: ' + (e.msg || '') })
+        }
+        return
+      }
       var save = function (patch) { var body = Object.assign({ user_id: uid(), case_id: c.id, saved: pr.saved, times: pr.times || 0, ratings: pr.ratings || {}, notes: pr.notes || null, practiced_at: pr.practiced_at || null, updated_at: new Date().toISOString() }, patch); return upsert('case_practice', body, 'user_id,case_id').then(function () { pr = CS.prac[c.id] = body }) }
       $('#cs_save').onclick = function () { var b = this; save({ saved: !pr.saved }).then(function () { b.innerHTML = pr.saved ? 'Saved &#10003;' : 'Save for later' }, function (e) { alert('Could not save: ' + (e.msg || '')) }) }
       $('#cs_done').onclick = function () {
-        var rows = caseRows(c, E), tot = 0, max = 0, n = 0
-        rows.forEach(function (r) { max += r.scale[3][1]; if (pts[r.key] != null) { tot += pts[r.key]; n++ } })
-        var b = this; b.disabled = true
-        var rt = { pts: pts, levels: ratingLevels(c, E, pts), total: n ? tot : null, max: max }
+        var t = tally(), b = this; b.disabled = true
+        var rt = { pts: pts, levels: ratingLevels(c, E, pts), total: t.n ? t.tot : null, max: t.max }
         save({ ratings: rt, notes: $('#cs_notes').value.trim() || null, times: (pr.times || 0) + 1, practiced_at: new Date().toISOString(), saved: false }).then(function () {
           b.disabled = false; b.textContent = 'Mark practiced (done ' + pr.times + 'x)'
-          $('#cs_msg').textContent = n ? 'Saved: ' + tot + ' / ' + max + (n < rows.length ? ' (' + (rows.length - n) + ' rows not scored)' : '') + '. Quiz any PI you scored low in the PI Study Center.' : 'Saved. Tip: score yourself on the form next time.'
+          $('#cs_msg').textContent = t.n ? 'Saved: ' + t.tot + ' / ' + t.max + (t.n < t.rows ? ' (' + (t.rows - t.n) + ' rows not scored)' : '') + '. Quiz any PI you scored low in the PI Study Center.' : 'Saved. Tip: score yourself on the form next time.'
         }, function (e) { b.disabled = false; $('#cs_msg').textContent = 'Could not save: ' + (e.msg || '') })
       }
-      $('#cs_print').onclick = function () { window.print() }
-      $('#cs_dl').onclick = function () { downloadCase(c, E, showJ) }
+      // scores partners gave me on this case
+      rest('case_judgings?select=id,judge,pts,total,max,comments,created_at&presenter=eq.' + uid() + '&case_id=eq.' + encodeURIComponent(c.id) + '&order=created_at.desc').then(function (J) {
+        scores = J; var box = $('#cs_scores'); if (!box || !J.length) return
+        var nm = function (j) { return PT && j.judge === PT.user_id ? PT.name : 'A former partner' }
+        box.innerHTML = '<div class="box"><h3>Scores from your partner</h3><div class="body">' + J.map(function (j, i) {
+          return '<div class="cs-jrow"><div><b>' + esc(nm(j)) + '</b> &middot; ' + esc(new Date(j.created_at).toLocaleDateString()) + (j.total != null ? ' &middot; <b>' + j.total + ' / ' + j.max + '</b>' : '') + (j.comments ? '<div class="cs-jc">' + esc(j.comments) + '</div>' : '') + '</div>' +
+            (Object.keys(j.pts || {}).length ? '<button class="sc-btn" data-jv="' + i + '">Show on form</button>' : '') + '</div>'
+        }).join('') + '</div></div>'
+        box.querySelectorAll('[data-jv]').forEach(function (b) { b.onclick = function () { var j = scores[+b.dataset.jv]; viewing = { pts: j.pts || {}, by: nm(j), at: j.created_at }; draw(); var pgs = main.querySelectorAll('.cd-page'); if (pgs.length) pgs[pgs.length - 1].scrollIntoView({ behavior: 'smooth' }) } })
+      }, function () {})
     }, csErr)
+  }
+  // ----- partner tab -----
+  function csPartner() {
+    var head = csShell('partner'), PR = CS.partner || { incoming: [], outgoing: [] }, A = PR.active
+    if (!A) {
+      h(head + '<div class="box"><h3>Practice partner</h3><div class="body"><p>Pair up with another student to see each other\'s cases and judge each other\'s role-plays. You can have one partner at a time.</p>' +
+        (PR.incoming.length ? '<h4>Requests for you</h4>' + PR.incoming.map(function (x, i) { return '<div class="cs-jrow"><div><b>' + esc(x.name) + '</b>' + (x.event ? ' &middot; ' + esc(x.event) : '') + ' wants to be your partner</div><span><button class="sc-btn pri" data-acc="' + i + '">Accept</button> <button class="sc-btn" data-dec="' + i + '">Decline</button></span></div>' }).join('') : '') +
+        (PR.outgoing.length ? '<h4>Waiting for an answer</h4>' + PR.outgoing.map(function (x, i) { return '<div class="cs-jrow"><div>You asked <b>' + esc(x.name) + '</b></div><button class="sc-btn" data-can="' + i + '">Cancel</button></div>' }).join('') : '') +
+        '<h4>Pick a partner</h4><input id="pt_q" class="cs-in" placeholder="Search by name"> <span id="pt_msg" class="sc-st"></span><div id="pt_list" class="cs-plist"><div class="sc-load" style="padding:20px">Loading students...</div></div></div></div>')
+      csWire()
+      var redo = function () { csLoad().then(csPartner) }
+      main.querySelectorAll('[data-acc]').forEach(function (b) { b.onclick = function () { rpc('partner_respond', { p_id: PR.incoming[+b.dataset.acc].id, p_accept: true }).then(redo, function (e) { alert(e.msg); redo() }) } })
+      main.querySelectorAll('[data-dec]').forEach(function (b) { b.onclick = function () { rpc('partner_respond', { p_id: PR.incoming[+b.dataset.dec].id, p_accept: false }).then(redo, redo) } })
+      main.querySelectorAll('[data-can]').forEach(function (b) { b.onclick = function () { rpc('partner_end', { p_id: PR.outgoing[+b.dataset.can].id }).then(redo, redo) } })
+      rpc('partner_directory').then(function (D) {
+        D = D || []
+        var draw = function () {
+          var q = ($('#pt_q').value || '').toLowerCase().trim(), v = D.filter(function (x) { return !q || (x.name + ' ' + (x.event || '')).toLowerCase().indexOf(q) >= 0 })
+          v.sort(function (a2, b2) { return (a2.event === CS.ev ? 0 : 1) - (b2.event === CS.ev ? 0 : 1) || (a2.taken ? 1 : 0) - (b2.taken ? 1 : 0) || a2.name.localeCompare(b2.name) })
+          $('#pt_list').innerHTML = v.length ? v.map(function (x) {
+            var btn = x.taken ? '<span class="cs-tag">Has a partner</span>' : x.asked ? '<span class="cs-tag sv">Request sent</span>' : '<button class="sc-btn ' + (x.asked_me ? 'pri' : '') + '" data-ask="' + esc(x.id) + '">' + (x.asked_me ? 'Accept' : 'Ask') + '</button>'
+            return '<div class="cs-prow' + (x.taken ? ' off' : '') + '"><span class="cs-av" style="background:hsl(' + hue(x.name) + ',60%,90%);color:hsl(' + hue(x.name) + ',55%,30%)">' + esc(x.name.split(/\s+/).map(function (w) { return w[0] || '' }).join('').slice(0, 2).toUpperCase()) + '</span><div><b>' + esc(x.name) + '</b><small>' + (x.event ? esc(x.event) + (evInfo(x.event) ? ' &middot; ' + esc(evInfo(x.event).name) : '') + (x.event === CS.ev ? ' &middot; same event as you' : '') : 'No event set') + '</small></div>' + btn + '</div>'
+          }).join('') : '<p class="sc-st" style="padding:10px">No students match.</p>'
+          $('#pt_list').querySelectorAll('[data-ask]').forEach(function (b) { b.onclick = function () {
+            b.disabled = true; $('#pt_msg').textContent = 'Sending...'
+            rpc('partner_request_user', { p_user: b.dataset.ask }).then(function (st2) { $('#pt_msg').textContent = st2 === 'active' ? 'You are now partners!' : 'Request sent.'; redo() }, function (e) { b.disabled = false; $('#pt_msg').textContent = e.msg || 'Could not send.' })
+          } })
+        }
+        $('#pt_q').oninput = draw; draw()
+      }, function (e) { $('#pt_list').innerHTML = '<p class="sc-st" style="padding:10px">Could not load students: ' + esc(e.msg || '') + '</p>' })
+      return
+    }
+    h(head + '<div class="sc-load">Loading ' + esc(A.name) + '\'s cases...</div>'); csWire()
+    Promise.all([rest('case_assignments?select=case_id,note,due_on,assigned_at&user_id=eq.' + A.user_id), rest('case_practice?select=case_id,saved,practiced_at,times,ratings&user_id=eq.' + A.user_id),
+      rest('case_judgings?select=id,case_id,presenter,judge,total,max,comments,created_at&or=(presenter.eq.' + uid() + ',judge.eq.' + uid() + ')&order=created_at.desc&limit=60')]).then(function (r) {
+      var asg = r[0], prac = r[1], J = r[2], pm = {}; prac.forEach(function (p) { pm[p.case_id] = p })
+      var ids = {}; asg.forEach(function (a) { ids[a.case_id] = 1 }); prac.forEach(function (p) { if (p.saved || p.practiced_at) ids[p.case_id] = 1 }); J.forEach(function (j) { ids[j.case_id] = 1 })
+      var list = Object.keys(ids)
+      return (list.length ? rest('cases?select=' + CASE_LIST + '&id=in.(' + list.map(function (x) { return encodeURIComponent('"' + x + '"') }).join(',') + ')') : Promise.resolve([])).then(function (rows) {
+        var byId = {}; rows.forEach(function (c) { byId[c.id] = c })
+        var card = function (c, extra) { return '<div class="cs-card pt"><div class="cs-ct"><b>' + esc(c.company || c.title) + '</b><span>' + esc(c.title) + '</span></div><p>' + esc(c.summary || '') + '</p>' + (extra || '') + '<div class="sc-act" style="margin:4px 0 0"><button class="sc-btn pri" data-jd="' + esc(c.id) + '">Judge ' + esc(A.name.split(' ')[0]) + '</button><button class="sc-btn" data-op="' + esc(c.id) + '">Open</button></div></div>' }
+        var openAsg = asg.filter(function (a) { var p = pm[a.case_id]; return !(p && p.practiced_at && Date.parse(p.practiced_at) >= Date.parse(a.assigned_at)) && byId[a.case_id] })
+        var saved = prac.filter(function (p) { return p.saved && !p.practiced_at && byId[p.case_id] })
+        var got = J.filter(function (j) { return j.presenter === uid() }), gave = J.filter(function (j) { return j.judge === uid() })
+        var jt = function (L, who) { return L.length ? '<table class="sc-t"><thead><tr><th>Case</th><th>Score</th><th>Comments</th><th>When</th></tr></thead><tbody>' + L.map(function (j) { var c = byId[j.case_id] || { title: j.case_id }; return '<tr data-case="' + esc(j.case_id) + '"><td><b>' + esc(c.company || c.title) + '</b><small>' + esc(c.title) + '</small></td><td>' + (j.total != null ? j.total + ' / ' + j.max : '-') + '</td><td>' + esc(j.comments || '') + '</td><td>' + agoD((Date.now() - Date.parse(j.created_at)) / DAY) + '</td></tr>' }).join('') + '</tbody></table>' : '<p class="sc-st">' + who + '</p>' }
+        h(head + '<div class="box"><h3>Your partner: ' + esc(A.name) + '</h3><div class="body"><p>' + (A.event ? esc(A.name) + '\'s event is <b>' + esc(A.event) + '</b>' + (evInfo(A.event) ? ' (' + esc(evInfo(A.event).name) + ')' : '') + '. ' : '') + 'Pick a case below and click <b>Judge</b> to run the role-play with them and score it. On any case page you can also click <b>Judge ' + esc(A.name.split(' ')[0]) + ' on this case</b>.</p>' +
+          '<div class="sc-act">' + (A.event && evInfo(A.event) && evInfo(A.event).n ? '<button class="sc-btn" id="pt_ev">Browse ' + esc(A.event) + ' cases</button>' : '') + '<button class="sc-btn" id="pt_end">End partnership</button></div></div></div>' +
+          '<h3 class="cs-h">Assigned to ' + esc(A.name) + ' (' + openAsg.length + ')</h3>' + (openAsg.length ? '<div class="cs-grid">' + openAsg.map(function (a) { return card(byId[a.case_id], '<div class="cs-tags">' + asgTag(a) + '</div>' + (a.note ? '<div class="cs-why">Note: ' + esc(a.note) + '</div>' : '')) }).join('') + '</div>' : '<p class="sc-st">Nothing assigned right now.</p>') +
+          '<h3 class="cs-h">' + esc(A.name) + '\'s saved cases (' + saved.length + ')</h3>' + (saved.length ? '<div class="cs-grid">' + saved.map(function (p) { return card(byId[p.case_id]) }).join('') + '</div>' : '<p class="sc-st">Nothing saved.</p>') +
+          '<h3 class="cs-h">Scores ' + esc(A.name) + ' gave you</h3>' + jt(got, 'No scores yet. Ask them to judge you on a case.') +
+          '<h3 class="cs-h">Scores you gave ' + esc(A.name) + '</h3>' + jt(gave, 'You have not judged them yet.'))
+        csWire(); wireCards()
+        main.querySelectorAll('[data-jd]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); showCase(b.dataset.jd, { judge: true }) } })
+        main.querySelectorAll('[data-op]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); showCase(b.dataset.op) } })
+        if ($('#pt_ev')) $('#pt_ev').onclick = function () { CS.f = { q: '', cluster: '', category: '', event: A.event, area: '', pi: '', y1: '', y2: '', level: '', fresh: false, saved: false, sort: 'new' }; CS.page = 0; showCases('all') }
+        $('#pt_end').onclick = function () { if (!confirm('End your partnership with ' + A.name + '? Scores you already gave each other are kept.')) return; rpc('partner_end', { p_id: null }).then(function () { csLoad().then(csPartner) }, function (e) { alert(e.msg) }) }
+      })
+    }).catch(csErr)
   }
   function downloadCase(c, E, judge) {
     var logo = new URL('logo2.png', location.href).href
