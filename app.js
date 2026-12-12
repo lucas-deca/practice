@@ -1452,7 +1452,7 @@
     }).catch(function (e) { holder.innerHTML = '<div class="ad-card">Could not load cases: ' + esc(e && e.msg || 'error') + '</div>' })
   }
 
-  // ----- live practice rounds (1 vs 1 with your partner, or team vs team with another partner pair) -----
+  // ----- live practice rounds (1 on 1 with your partner, or team vs team with another partner pair) -----
   // The database keeps the phase and deadlines; every screen polls round_state, so both sides always see the same clock.
   var RD = { st: null, key: '', off: 0, cases: {}, pts: {}, com: {}, notes: null, notesT: null, poll: 0, pick: '' }
   var PHASE = { lobby: 'Choose cases', prep: 'Prep time', vote: 'Who presents first?', read1: 'Judge reads the case', present1: 'Presentation 1', read2: 'Judge reads the case', present2: 'Presentation 2', grade: 'Final scoring', done: 'Round complete', cancelled: 'Round ended' }
@@ -1462,6 +1462,7 @@
   function rdLeft() { var st = RD.st; return st && st.ends ? Date.parse(st.ends) - (Date.now() + RD.off) : null }
   function rdTimer() { var ms = rdLeft(), el = $('#rd_clock'); if (el) el.textContent = ms == null ? '' : fmt(Math.max(0, ms)); return ms }
   function rdSet(st) { RD.st = st; RD.off = Date.parse(st.now) - Date.now() }
+  function rdSkip() { var b = this; b.disabled = true; rpc('round_skip', { p_id: RD.st.id }).then(function (s2) { rdSet(s2); RD.key = ''; rdRender() }, function (e) { b.disabled = false; alert(e.msg || 'Could not skip.') }) }
   function startRound(team) { rpc('round_start', { p_team: !!team }).then(function (st) { rdSet(st); showRound() }, function (e) { alert(e.msg || 'Could not start the round.') }) }
   function joinTeamRound(id) { rpc('round_join_team', { p_id: id }).then(function (st) { rdSet(st); showRound() }, function (e) { alert(e.msg || 'Could not join.') }) }
   function showRound() {
@@ -1486,21 +1487,23 @@
     var myCaseId = st['case' + me], theirCaseId = st['case' + other]
     var target = other, targetGraded = st['graded' + target]
     var canGrade = first && !targetGraded && ((target === first && ['present1', 'read2', 'present2', 'grade'].indexOf(ph) >= 0) || (target === second && ['present2', 'grade'].indexOf(ph) >= 0))
+    var canSubmit = canGrade && ((target === first && ['read2', 'present2', 'grade'].indexOf(ph) >= 0) || (target === second && ph === 'grade'))
     var presenting = (ph === 'present1' && me === first) || (ph === 'present2' && me === second)
     var reading = (ph === 'read1' && me === second) || (ph === 'read2' && me === first)
     var judgingNow = (ph === 'present1' && me === second) || (ph === 'present2' && me === first)
     var steps = ['lobby', 'prep', 'vote', 'read1', 'present1', 'read2', 'present2', 'grade', 'done']
-    var head = '<style>' + CASE_CSS + '</style><div class="rd-head"><div><div class="rd-kind">' + (st.team ? 'Team round' : '1 vs 1 round') + ' &middot; Side 1: ' + esc(rdNames(st, 1)) + ' &middot; Side 2: ' + esc(rdNames(st, 2)) + '</div><h2>' + PHASE[ph] + '</h2></div><div class="rd-clock" id="rd_clock"></div></div>' +
+    var head = '<style>' + CASE_CSS + '</style><div class="rd-head"><div><div class="rd-kind">' + (st.team ? 'Team case' : '1 on 1 case') + ' &middot; Side 1: ' + esc(rdNames(st, 1)) + ' &middot; Side 2: ' + esc(rdNames(st, 2)) + '</div><h2>' + PHASE[ph] + '</h2></div><div class="rd-clockwrap">' + (st.testing && st.ends ? '<button class="sc-btn rd-skip" id="rd_skip" title="Testing mode only">Skip timer &#9193;</button>' : '') + '<div class="rd-clock" id="rd_clock"></div></div></div>' + (st.testing ? '<div class="rd-testing">TESTING MODE: anyone in a round can skip timers.</div>' : '') +
       '<div class="rd-steps">' + steps.map(function (s, i) { var cur = steps.indexOf(ph); return '<i class="' + (i < cur ? 'done' : i === cur ? 'on' : '') + '" title="' + PHASE[s] + '"></i>' }).join('') + '</div>'
     var foot = ph === 'done' || ph === 'cancelled' ? '' : '<p class="rd-foot"><a href="#" id="rd_leave">Leave this round</a></p>'
     var notesRO = function (title) { return '<div class="box"><h3>' + (title || 'Your notes') + '</h3><div class="body"><div class="rd-notes-ro">' + (st.notes ? esc(st.notes) : '<span class="mut">You didn\'t type notes. Use your paper notes.</span>') + '</div><p class="sc-sub">Notes are locked while presenting.</p></div></div>' }
     var gradeBox = function (c) {
-      return '<div class="box cs-after"><h3>Score ' + esc(rdNames(st, target)) + '</h3><div class="body"><p class="sc-sub">Click a number in each row of the evaluation form, add feedback, then submit. You can keep scoring after the timer runs out.</p>' +
-        '<textarea id="rd_com" rows="4" placeholder="Feedback: what went well, what to fix">' + esc(RD.com[target] || '') + '</textarea><div class="sc-act"><button class="sc-btn pri" id="rd_submit">Submit score</button><span id="rd_msg" class="sc-st"></span></div></div></div>'
+      return '<div class="box cs-after"><h3>Score ' + esc(rdNames(st, target)) + '</h3><div class="body"><p class="sc-sub">Click a number in each row of the evaluation form as you watch and add feedback. Submit unlocks when the presentation time is over.</p>' +
+        '<textarea id="rd_com" rows="4" placeholder="Feedback: what went well, what to fix">' + esc(RD.com[target] || '') + '</textarea><div class="sc-act"><button class="sc-btn pri" id="rd_submit"' + (canSubmit ? '' : ' disabled') + '>Submit score</button><span id="rd_msg" class="sc-st">' + (canSubmit ? '' : 'You can submit once the presentation time is over. Keep scoring as you watch.') + '</span></div></div></div>'
     }
     var draw = function (c, E, html) { h(head + html + foot); wire(c, E) }
     var wire = function (c, E) {
       rdTimer()
+      if ($('#rd_skip')) $('#rd_skip').onclick = rdSkip
       if ($('#rd_leave')) $('#rd_leave').onclick = function (ev) { ev.preventDefault(); if (!confirm('Leave and end this round for everyone in it?')) return; rpc('round_leave', { p_id: st.id }).then(function () { RD.st = null; clearInterval(timerId); showCases('partner') }) }
       if ($('#rd_com')) $('#rd_com').oninput = function () { RD.com[target] = this.value }
       main.querySelectorAll('.cd-pt[data-row]').forEach(function (b) { b.onclick = function () { var p = RD.pts[target] = RD.pts[target] || {}, k = b.dataset.row, v = +b.dataset.v; if (p[k] === v) delete p[k]; else p[k] = v; var y = window.scrollY; RD.key = ''; rdRender(); window.scrollTo(0, y) } })
@@ -1549,18 +1552,23 @@
     }
     // read / present / grade
     if (presenting) return h(head + '<div class="rd-tip big">You\'re presenting to ' + esc(rdNames(st, other)) + '. Go!</div>' + notesRO() + foot), wire()
+    // Reading time and the presentation itself: first page (PIs) + judge pages only, no score sheet yet
     if (reading || judgingNow) {
       return rdCase(theirCaseId).then(function (c) {
         var E = evInfo(c.event) || { name: c.event }
-        var tip = reading ? 'Read the judge pages for ' + esc(rdNames(st, other)) + '\'s case. In ' + (rdLeft() > 0 ? 'a couple of minutes' : 'a moment') + ' they start presenting to you.' : 'You are the judge. Ask the judge\'s questions, then score each row.'
-        var form = judgingNow && canGrade
-        draw(c, E, '<div class="rd-tip">' + tip + '</div><div class="cs-docwrap">' + caseDoc(c, E, { judge: true, form: form, live: form, pts: RD.pts[target] || {}, who: rdNames(st, target) }) + '</div>' + (form ? gradeBox(c) : ''))
+        var tip = reading ? 'Read the judge pages for ' + esc(rdNames(st, other)) + '\'s case. When this timer ends they start presenting to you.' : 'You are the judge. Listen, and ask the highlighted questions. The score sheet opens when the presentation time is over.'
+        var Q = judgingNow ? caseQuestions(c) : []
+        draw(c, E, '<div class="rd-tip">' + tip + '</div>' + (Q.length ? '<div class="rd-qs"><b>Ask ' + esc(rdNames(st, other)) + ' these questions:</b><ol>' + Q.map(function (q) { return '<li>' + esc(q) + '</li>' }).join('') + '</ol></div>' : '') +
+          '<div class="cs-docwrap">' + caseDoc(c, E, { other: true, hlQ: judgingNow, judge: true, noSituation: true, form: false }) + '</div>')
       })
     }
-    if (canGrade) {
+    // Judging period: score sheet first, with the first page and judge pages below for reference
+    if (canSubmit) {
       return rdCase(theirCaseId).then(function (c) {
         var E = evInfo(c.event) || { name: c.event }
-        draw(c, E, '<div class="rd-tip">' + (ph === 'grade' ? 'Finish scoring ' : 'While the other side reads, finish scoring ') + esc(rdNames(st, target)) + ' and write feedback.</div><div class="cs-docwrap">' + caseDoc(c, E, { formOnly: true, form: true, live: true, pts: RD.pts[target] || {}, who: rdNames(st, target) }) + '</div>' + gradeBox(c))
+        draw(c, E, '<div class="rd-tip">Time to score ' + esc(rdNames(st, target)) + '. Click a number in each row, write feedback, then submit.' + (ph === 'read2' ? ' (The other side is reading the judge pages for the next case.)' : '') + '</div>' +
+          '<div class="cs-docwrap">' + caseDoc(c, E, { other: true, formOnly: true, form: true, live: true, pts: RD.pts[target] || {}, who: rdNames(st, target) }) + '</div>' + gradeBox(c) +
+          '<details class="rd-ref"><summary>Show the case\'s first page and judge pages</summary><div class="cs-docwrap">' + caseDoc(c, E, { other: true, judge: true, noSituation: true, form: false }) + '</div></details>')
       })
     }
     var waitMsg = ph === 'grade' ? 'Waiting for ' + esc(rdNames(st, other)) + ' to finish scoring you.' : ph === 'read1' || ph === 'read2' ? 'The judge is reading your case. You present next.' : 'Waiting...'
@@ -1573,7 +1581,7 @@
     Promise.all([rdCase(mine), rdCase(theirs)]).then(function (C) {
       var cm = C[0], ct = C[1]
       var teamCase = function (c) { return c && /TDM$/.test(c.event) }
-      var warn = !st.team && (teamCase(cm) || teamCase(ct)) ? '<div class="rd-warn"><b>Heads up:</b> ' + (teamCase(cm) && teamCase(ct) ? 'both cases are team events' : 'one case is a team event') + ', so prep is 30 minutes' + (teamCase(cm) !== teamCase(ct) ? ' and the person with the individual case would sit around for about 20 extra minutes' : '') + '. For team events it\'s better to team up with another partner pair. <button class="sc-btn" id="rd_toteam">Switch to a team round</button></div>' : ''
+      var warn = !st.team && (teamCase(cm) || teamCase(ct)) ? '<div class="rd-warn"><b>Heads up:</b> ' + (teamCase(cm) && teamCase(ct) ? 'both cases are team events' : 'one case is a team event') + ', so prep is 30 minutes' + (teamCase(cm) !== teamCase(ct) ? ' and the person with the individual case would sit around for about 20 extra minutes' : '') + '. For team events it\'s better to team up with another partner pair. <button class="sc-btn" id="rd_toteam">Switch to a team case</button></div>' : ''
       var sideBox = function (sd) {
         var c = sd === me ? cm : ct, mem = st.members.filter(function (m) { return m.side === sd })
         return '<div class="rd-sidebox' + (sd === me ? ' mine' : '') + '"><div class="rd-sh">' + (sd === me ? (st.team ? 'Your side' : 'You') : (st.team ? 'Other side' : esc(rdNames(st, sd)))) + '</div>' +
@@ -1586,7 +1594,7 @@
         (st.team ? '<p class="sc-sub">Team rounds use team decision making cases: 30 minutes to prep together, 15 minutes to present.</p>' : '<p class="sc-sub">Individual cases: 10 minutes prep, 10 minutes to present.</p>') + '</div></div>' +
         '<div class="rd-ready"><label><input type="checkbox" id="rd_ready"' + (meM.ready ? ' checked' : '') + (mine ? '' : ' disabled') + '> I\'m ready to start</label><span class="sc-st">' + (mine ? 'Prep starts for everyone when all ' + (st.need * 2) + ' people are ready.' : 'Pick a case first.') + '</span></div>' + foot)
       rdTimer()
-      if ($('#rd_toteam')) $('#rd_toteam').onclick = function () { if (!confirm('End this 1 vs 1 round and start a team round instead? You and your partner will wait for another pair to join.')) return; rpc('round_leave', { p_id: st.id }).then(function () { clearInterval(timerId); RD.st = null; startRound(true) }) }
+      if ($('#rd_toteam')) $('#rd_toteam').onclick = function () { if (!confirm('End this 1 on 1 case and start a team case instead? You and your partner will wait for another pair to join.')) return; rpc('round_leave', { p_id: st.id }).then(function () { clearInterval(timerId); RD.st = null; startRound(true) }) }
       $('#rd_leave') && ($('#rd_leave').onclick = function (ev) { ev.preventDefault(); if (!confirm('Leave and end this round for everyone in it?')) return; rpc('round_leave', { p_id: st.id }).then(function () { RD.st = null; clearInterval(timerId); showCases('partner') }) })
       $('#rd_ready').onchange = function () { rpc('round_set', { p_id: st.id, p_case: null, p_ready: this.checked }).then(function (s2) { rdSet(s2); RD.key = ''; rdRender() }, function (e) { alert(e.msg) }) }
       var seq = 0, run = function () {
@@ -1610,7 +1618,7 @@
         (cur ? '<p>You have a round in progress (' + esc(PHASE[cur.phase]) + ').</p><button class="sc-btn pri" id="rd_rejoin">Rejoin round</button>' :
           '<p>Each of you picks a case, you both tick <b>ready</b>, and prep starts together. When prep ends the cases disappear, you vote on who goes first, the judge gets 2 minutes to read, then you present and score each other.</p>' +
           (teamy ? '<div class="rd-warn">Team decision making events get <b>30 minutes of prep and 15 minutes to present</b>. Team up with another partner pair so you can practice as a team and nobody waits around.</div>' : '') +
-          '<div class="sc-act"><button class="sc-btn' + (teamy ? '' : ' pri') + '" id="rd_solo">Start a 1 vs 1 round</button><button class="sc-btn' + (teamy ? ' pri' : '') + '" id="rd_team">Start a team round (you + ' + esc(A.name.split(' ')[0]) + ' vs another pair)</button></div>' +
+          '<div class="sc-act"><button class="sc-btn' + (teamy ? '' : ' pri') + '" id="rd_solo">Start a 1 on 1 case</button><button class="sc-btn' + (teamy ? ' pri' : '') + '" id="rd_team">Start a team case (you + ' + esc(A.name.split(' ')[0]) + ' vs another pair)</button></div>' +
           (open.length ? '<h4>Team rounds looking for opponents</h4>' + open.map(function (o, i) { return '<div class="cs-jrow"><div><b>' + esc(o.names) + '</b>' + (o.case ? '<small class="mut"> &middot; ' + esc(o.case) + '</small>' : '') + '</div><button class="sc-btn pri" data-jt="' + i + '">Join with ' + esc(A.name.split(' ')[0]) + '</button></div>' }).join('') : '')) + '</div></div>'
       if ($('#rd_rejoin')) $('#rd_rejoin').onclick = function () { rdSet(cur); showRound() }
       if ($('#rd_solo')) $('#rd_solo').onclick = function () { startRound(false) }
@@ -1655,11 +1663,15 @@
     var up = esc(c.company.toUpperCase()), re = new RegExp(up.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')
     return html.replace(re, '<span class="cd-sc">' + esc(c.company) + '</span>')
   }
-  function caseParas(list, c) {
+  function caseQuestions(c) {
+    if (c.judge_questions && c.judge_questions.length) return c.judge_questions
+    return (c.judge || []).filter(function (p) { return /^\d{1,2}[.)]\s+.*\?\s*$/.test(p) }).map(function (p) { return p.replace(/^\d{1,2}[.)]\s+/, '') })
+  }
+  function caseParas(list, c, hl) {
     var out = '', inList = false
     ;(list || []).forEach(function (p) {
       var b = /^([•▪\-*]|\d{1,2}[.)])\s+/.exec(p)
-      if (b) { if (!inList) { out += /^\d/.test(b[1]) ? '<ol class="cd-ol">' : '<ul class="cd-ul">'; inList = /^\d/.test(b[1]) ? 'ol' : 'ul' } out += '<li>' + smallCaps(esc(p.slice(b[0].length)), c) + '</li>'; return }
+      if (b) { if (!inList) { out += /^\d/.test(b[1]) ? '<ol class="cd-ol">' : '<ul class="cd-ul">'; inList = /^\d/.test(b[1]) ? 'ol' : 'ul' } out += '<li' + (hl && /\?\s*$/.test(p) ? ' class="cd-hq"' : '') + '>' + smallCaps(esc(p.slice(b[0].length)), c) + '</li>'; return }
       if (inList) { out += '</' + inList + '>'; inList = false }
       if (p.length < 70 && /[A-Z]{3}/.test(p) && p === p.toUpperCase()) { out += '<p class="cd-sub">' + esc(p) + '</p>'; return }
       out += '<p>' + smallCaps(esc(p), c) + '</p>'
@@ -1685,13 +1697,13 @@
       '<h2 class="cd-title">' + caseTitle(E) + '</h2><h2 class="cd-title">PARTICIPANT INSTRUCTIONS</h2><ul class="cd-ul">' + instr.map(function (x) { return '<li>' + x + '</li>' }).join('') + '</ul>' +
       '<h3 class="cd-h">21<sup>st</sup> CENTURY SKILLS</h3><ul class="cd-ul">' + caseSkills(c, E).map(function (s) { return '<li>' + esc(s[0]) + ' &ndash; ' + esc(s[1]) + '</li>' }).join('') + '</ul>' +
       '<h3 class="cd-h">PERFORMANCE INDICATORS</h3><ul class="cd-ul cd-pis">' + (c.pis || []).map(function (p) { return '<li>' + esc(p.t) + (opts.piTag ? opts.piTag(p) : '') + '</li>' }).join('') + '</ul>', pg++)
-    if (!opts.formOnly) html += casePage(c, '<h3 class="cd-h">' + sitName.toUpperCase() + '</h3><div class="cd-body">' + caseParas(c.situation, c) + '</div>', pg++)
+    if (!opts.formOnly && !opts.noSituation) html += casePage(c, '<h3 class="cd-h">' + sitName.toUpperCase() + '</h3><div class="cd-body">' + caseParas(c.situation, c) + '</div>', pg++)
     if (opts.judge) {
       var qs = c.judge_questions || [], jt = (c.judge || []).join(' ').toLowerCase()
       var qIn = qs.length && qs.every(function (q) { return jt.indexOf(q.toLowerCase().slice(0, 25)) >= 0 })
       html += casePage(c, '<h2 class="cd-title">JUDGE INSTRUCTIONS</h2><h3 class="cd-h">DIRECTIONS, PROCEDURES AND JUDGE ROLE</h3><div class="cd-body"><p>In preparation for this event, review the following with the other judges:</p><ol class="cd-ol"><li>Participant Instructions, 21<sup>st</sup> Century Skills and Performance Indicators</li><li>' + sitName + '</li><li>Judge Role-Play Characterization<br>Allow the participant' + (k.team ? ' team' : '') + ' to present without interruption, unless you are asked to respond. The information you provide and the questions you ask should be the same for every participant.</li><li>Judge Evaluation Form<br>Please use a critical and consistent eye in rating each participant.</li></ol></div>' +
-        '<h3 class="cd-h">JUDGE ROLE-PLAY CHARACTERIZATION</h3><div class="cd-body">' + (caseParas(c.judge, c) || '<p><i>The judge characterization is not included in this copy of the case.</i></p>') +
-        (qs.length && !qIn ? '<p>During the course of the role-play, you are to ask the following questions of each participant:</p><ol class="cd-ol">' + qs.map(function (q) { return '<li>' + smallCaps(esc(q), c) + '</li>' }).join('') + '</ol>' : '') + '</div>', pg++)
+        '<h3 class="cd-h">JUDGE ROLE-PLAY CHARACTERIZATION</h3><div class="cd-body">' + (caseParas(c.judge, c, opts.hlQ) || '<p><i>The judge characterization is not included in this copy of the case.</i></p>') +
+        (qs.length && !qIn ? '<p>During the course of the role-play, you are to ask the following questions of each participant:</p><ol class="cd-ol">' + qs.map(function (q) { return '<li' + (opts.hlQ ? ' class="cd-hq"' : '') + '>' + smallCaps(esc(q), c) + '</li>' }).join('') + '</ol>' : '') + '</div>', pg++)
     }
     if (opts.form) {
       var rows = caseRows(c, E), pts = opts.pts || {}, tot = 0, max = 0
@@ -1705,7 +1717,7 @@
       var pr = rows.filter(function (r) { return !r.skill }), sr = rows.filter(function (r) { return r.skill })
       var body = pr.map(row).join(''), body2 = sr.map(function (r, i) { return row(r, i + pr.length) }).join('')
       html += casePage(c, '<div class="cd-top"><img src="' + esc(logo) + '" alt="DECA" class="cd-logo"></div><div class="cd-fh"><div><b>' + esc((E.name || '').toUpperCase()) + '<br>' + esc(c.year || '') + '</b><br><br><b>JUDGE\'S EVALUATION FORM</b><br>' + caseLevel(c).toUpperCase() + (area ? '<br><br><b>INSTRUCTIONAL AREA:</b><br>' + esc(area) : '') + '</div><div>Participant: <span class="cd-line">' + esc(opts.who || '') + '</span><br><br>ID Number: <span class="cd-line">' + esc(opts.sid || '') + '</span></div></div>' +
-        (opts.live ? '<p class="cd-tip">Rate yourself like a judge: click a number in each row.</p>' : '') +
+        (opts.live && !opts.other ? '<p class="cd-tip">Rate yourself like a judge: click a number in each row.</p>' : '') +
         '<table class="cd-form"><thead><tr><th colspan="2">Did the participant' + (k.team ? ' team' : '') + ':</th><th>Little/No<br>Value</th><th>Below<br>Expectations</th><th>Meets<br>Expectations</th><th>Exceeds<br>Expectations</th><th>Judged<br>Score</th></tr></thead>' +
         '<tbody><tr class="cd-band"><td colspan="7">PERFORMANCE INDICATORS</td></tr>' + body + '<tr class="cd-band"><td colspan="7">21<sup>st</sup> CENTURY SKILLS</td></tr>' + body2 +
         '<tr class="cd-tot"><td colspan="6">TOTAL SCORE</td><td id="cd_total">' + (Object.keys(pts).length ? tot : '') + '</td></tr></tbody></table>', pg++)
@@ -1750,7 +1762,7 @@
       var piTag = function (p) { var s = !judging && p.c && P[p.c]; return p.c ? ' <a href="#" class="cd-tag" data-pi="' + esc(p.c) + '" title="Open in PI Study">' + esc(p.c) + (s ? ' &middot; ' + s.status : '') + '</a>' : '' }
       var draw = function () {
         var shown = viewing ? viewing.pts : pts
-        $('#cs_doc').innerHTML = caseDoc(c, E, { judge: showJ, form: true, live: !viewing, pts: shown, piTag: piTag, who: judging ? PT.name : st.user.name, sid: judging ? '' : st.user.sid })
+        $('#cs_doc').innerHTML = caseDoc(c, E, { other: judging, hlQ: judging, judge: showJ, form: true, live: !viewing, pts: shown, piTag: piTag, who: judging ? PT.name : st.user.name, sid: judging ? '' : st.user.sid })
         main.querySelectorAll('[data-pi]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); if (P[a.dataset.pi]) showPI(a.dataset.pi); else { CS.f.pi = a.dataset.pi; CS.page = 0; showCases('all') } } })
         main.querySelectorAll('.cd-pt[data-row]').forEach(function (b) { b.onclick = function () { var k2 = b.dataset.row, v = +b.dataset.v; if (pts[k2] === v) delete pts[k2]; else pts[k2] = v; var y = window.scrollY; draw(); window.scrollTo(0, y) } })
         var vb = $('#cs_viewing'); if (vb) vb.innerHTML = viewing ? '<div class="cs-view">Showing <b>' + esc(viewing.by) + '</b>\'s scores from ' + esc(new Date(viewing.at).toLocaleDateString()) + ' on the form. <button class="sc-btn" id="cs_mine">Back to my own scoring</button></div>' : ''
