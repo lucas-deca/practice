@@ -254,6 +254,7 @@
       rivets(141) + '</svg>'
     var d = document.createElement('div'); d.id = 'rk'; d.className = 'rk' + (reduce ? ' still' : '')
     d.innerHTML = '<canvas class="rk-cv"></canvas><div class="rk-bar t"></div><div class="rk-bar b"></div>' +
+      (reduce ? '' : '<div class="rk-congrats"><span class="rk-cg-k">You found a hidden reward</span><b>Congratulations!</b><i class="rk-cg-line"></i></div>') +
       '<div class="rk-stage"><div class="rk-rays"></div><div class="rk-beam"></div><div class="rk-chest"><div class="rk-shadow"></div><div class="rk-cbox"><div class="rk-glow"></div><div class="rk-lidw">' + lid + '</div>' + body + '</div></div></div>' +
       '<div class="rk-flash"></div><div class="rk-title"><span class="rk-kick">Reward unlocked</span><h2>Rockets Candy</h2>' +
       '<p>You\'ll be given a free Rockets candy at the next DECA meeting.</p>' + (preview ? '<p class="rk-prev">Admin preview: nothing is awarded or saved.</p>' : '') +
@@ -337,8 +338,9 @@
 
   function start(e, rows) {
     test = { id: e.id, name: e.name, rows: rows, ans: rows.map(function () { return null }), cur: 0, max: 0, used: 0, study: false, mixed: !!e.mixed, drill: !!e.drill, mins: e.mins, away: 0, awaySecs: 0 }
-    if (!e.drill && uid()) rpc('exam_start', { p_exam: String(e.id) }).catch(function () {})
-    if (!e.drill) setTimeout(function () { try { loadRk3d().catch(function () {}) } catch (x) {} }, 1500) // prefetch the 3D reward so it plays instantly
+    if (!e.drill && uid()) rpc('exam_start', { p_exam: String(e.id), p_total: rows.length }).catch(function () {})
+    // load and build the 3D reward in the background while the student works, so if they win it plays smoothly the first time
+    if (!e.drill) setTimeout(function () { try { loadRk3d().then(function (m) { if (m.prepare) return m.prepare() }).catch(function () {}) } catch (x) {} }, 2500)
     persist(); runTest()
   }
   function persist() { st.active = { id: test.id, name: test.name, rows: test.rows, ans: test.ans, cur: test.cur, max: test.max, left: test.left, used: test.used, study: test.study, mixed: test.mixed, drill: test.drill, mins: test.mins, away: test.away || 0, awaySecs: test.awaySecs || 0 }; save(); syncProgress() }
