@@ -140,13 +140,56 @@ const cinemaShader = {
 }
 
 // ---------- scene ----------
+// The whole scene is built and its shaders compiled ahead of time (prepare(), called while the student is taking the exam),
+// so the first time it plays is as smooth as every later time. The renderer is kept and reused, never rebuilt.
+let INST = null
+const INTRO = 1.6   // seconds of the 'Congratulations!' opener before the chest drops
+export const CONGRATS = '<div class="rk-congrats"><span class="rk-cg-k">You found a hidden reward</span><b>Congratulations!</b><i class="rk-cg-line"></i></div>'
+const idle = () => new Promise(r => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 600 }) : setTimeout(r, 80)))
+export function prepare() {
+  if (!INST) { const I = build(); INST = I; I.ready = warm(I) }
+  return INST.ready
+}
+async function warm(I) {
+  await idle()
+  if (I.playing) return   // it already started (a win came early): never park a playing reward
+  // park it on the page, invisible and click-through, so the browser also sets up its compositing layer ahead of time
+  I.root.classList.add('rk-parked'); I.root.id = ''; if (!I.root.isConnected) document.body.appendChild(I.root)
+  I.size()   // warm at the real screen size so nothing is reallocated when it plays
+  try { if (I.renderer.compileAsync) await I.renderer.compileAsync(I.scene, I.camera) } catch (e) {}
+  if (I.playing) return
+  // render each stage once, off screen, so every shader, shadow map and post-processing pass is compiled and uploaded
+  for (const t of [.6, 1.6, 2.35, 3.3, 4.4, 5.4]) { await idle(); if (I.playing) return; I.frame(t) }
+  if (!I.playing) { I.frame(0); I.root.className = 'rk rk3d rk-parked' }
+  I.warmed = true
+}
 export function play({ preview = false } = {}) {
+  if (!INST) prepare()
+  const I = INST
+  if (I.playing) return { close() {} }
+  I.playing = true
   const reduce = matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const { root, frame } = I
+  root.className = 'rk rk3d' + (reduce ? '' : ' cg'); root.id = 'rk'; root.querySelector('.rk-prev').hidden = !preview
+  if (!root.isConnected) document.body.appendChild(root)
+  const onResize = () => I.size(); onResize(); addEventListener('resize', onResize)
+  // ----- run -----
+  let raf = 0, start = performance.now(), paused = false, stopped = false
+  const loop = now => { if (stopped) return; if (!paused) frame(Math.min((now - start) / 1000 - (reduce ? 0 : INTRO), 60)); raf = requestAnimationFrame(loop) }
+  const close = () => { if (stopped) return; stopped = true; cancelAnimationFrame(raf); root.classList.add('out'); setTimeout(() => { removeEventListener('resize', onResize); root.className = 'rk rk3d rk-parked'; root.id = ''; I.frame(0); I.playing = false }, 450) }
+  root.querySelector('.rk-go').onclick = close
+  addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && !stopped) { removeEventListener('keydown', esc); close() } })
+  if (reduce) { paused = true; frame(6); root.classList.add('in', 'titled') } else raf = requestAnimationFrame(loop)
+  // test hook: render an exact moment (used to check frames)
+  window.__rk3dSeek = t => { paused = true; frame(t) }
+  return { close }
+}
+
+function build() {
   const root = document.createElement('div'); root.id = 'rk'; root.className = 'rk rk3d'
-  root.innerHTML = '<canvas class="rk3d-cv"></canvas><div class="rk-bar t"></div><div class="rk-bar b"></div><div class="rk-flash"></div>' +
+  root.innerHTML = '<canvas class="rk3d-cv"></canvas>' + CONGRATS + '<div class="rk-bar t"></div><div class="rk-bar b"></div><div class="rk-flash"></div>' +
     '<div class="rk-title"><span class="rk-kick">Reward unlocked</span><h2>Rockets Candy</h2><p>You\'ll be given a free Rockets candy at the next DECA meeting.</p>' +
-    (preview ? '<p class="rk-prev">Admin preview: nothing is awarded or saved.</p>' : '') + '</div><button class="rk-go">Continue exam</button>'
-  document.body.appendChild(root)
+    '<p class="rk-prev" hidden>Admin preview: nothing is awarded or saved.</p></div><button class="rk-go">Continue exam</button>'
   const canvas = root.querySelector('canvas')
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   if (!renderer.getContext()) throw new Error('no webgl')
@@ -214,20 +257,37 @@ export function play({ preview = false } = {}) {
   const seamMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
   const seam = add(new THREE.BoxGeometry(W - .1, .025, D - .1), seamMat, 0, H + .005, 0); seam.castShadow = false
 
-  // lid: half cylinder hinged at the back top edge
-  const R = D / 2, hinge = new THREE.Group(); hinge.position.set(0, H, -D / 2); chest.add(hinge)
-  const lid = new THREE.Group(); lid.position.set(0, 0, R); hinge.add(lid)
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(R, R, W, 48, 1, false, 0, Math.PI), lidWood); shell.castShadow = shell.receiveShadow = true
-  shell.rotation.set(Math.PI / 2, 0, Math.PI / 2); lid.add(shell)
-  for (const x of [-W / 2 + .02, -.62, .62, W / 2 - .02]) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(R + .035, R + .035, x === -.62 || x === .62 ? .13 : .16, 48, 1, false, 0, Math.PI), gold)
-    band.rotation.set(Math.PI / 2, 0, Math.PI / 2); band.position.x = x; band.castShadow = true; lid.add(band)
+  // lid: a solid barrel-top lid (curved planks with real thickness + end caps), swinging on iron hinges at the back
+  const R = D / 2, LT = .075, KR = .05, KZ = -D / 2 - KR * .9   // lid thickness, hinge knuckle radius, hinge pin position
+  const hinge = new THREE.Group(); hinge.position.set(0, H, KZ); chest.add(hinge)
+  const lid = new THREE.Group(); lid.position.set(0, 0, R + (-D / 2 - KZ)); hinge.add(lid)
+  // half-ring cross-section (or half-disc when ri = 0) extruded along the chest's width
+  function halfRing(ro, ri, len, bev = .012) {
+    const sh = new THREE.Shape(); sh.moveTo(ro, 0); sh.absarc(0, 0, ro, 0, Math.PI, false)
+    if (ri > 0) { sh.lineTo(-ri, 0); sh.absarc(0, 0, ri, Math.PI, 0, true) } sh.closePath()
+    const g = new THREE.ExtrudeGeometry(sh, { depth: len, curveSegments: 48, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelSegments: 2 })
+    g.translate(0, 0, -len / 2); g.rotateY(Math.PI / 2); return g
   }
-  // inner board of the lid (visible once it swings open, lit by the glow inside)
-  const lidInnerMat = new THREE.MeshStandardMaterial({ map: wood.map, color: 0x8a6a50, roughness: .9, emissive: 0xff9a40, emissiveIntensity: 0, side: THREE.DoubleSide })
-  const lidInner = new THREE.Mesh(new THREE.PlaneGeometry(W - .02, D - .02), lidInnerMat); lidInner.rotation.x = Math.PI / 2; lidInner.position.y = .004; lid.add(lidInner)
-  const lidFront = new THREE.Mesh(new RoundedBoxGeometry(W + .08, .1, .12, 3, .035), gold)
-  const hasp = new THREE.Mesh(new RoundedBoxGeometry(.16, .3, .05, 2, .02), brass); hasp.position.set(0, -.07, R + .04); hasp.castShadow = true; lid.add(hasp); lidFront.position.set(0, .05, R - .03); lidFront.castShadow = true; lid.add(lidFront)
+  lidWood.map.wrapS = lidWood.map.wrapT = THREE.RepeatWrapping; lidWood.map.repeat.set(.42, .42)
+  const lidMesh = (g, m, x = 0) => { const o = new THREE.Mesh(g, m); o.position.x = x; o.castShadow = o.receiveShadow = true; lid.add(o); return o }
+  lidMesh(halfRing(R, R - LT, W - 2 * LT - .02), lidWood)                                  // curved plank shell (hollow inside)
+  for (const sx of [-1, 1]) lidMesh(halfRing(R, 0, LT), lidWood, sx * (W / 2 - LT / 2))     // solid end caps
+  for (const x of [-W / 2 + .07, -.62, .62, W / 2 - .07]) lidMesh(halfRing(R + .03, R - .015, x === -.62 || x === .62 ? .12 : .14, .008), gold, x)  // iron straps wrapping the lid
+  lidMesh(new RoundedBoxGeometry(W + .04, .06, .09, 3, .025), gold).position.set(0, .03, R - .04)   // iron lip along the front edge
+  const hasp = new THREE.Mesh(new RoundedBoxGeometry(.16, .3, .05, 2, .02), brass); hasp.position.set(0, -.08, R + .03); hasp.castShadow = true; lid.add(hasp)
+  // hinges: three-knuckle barrels on the pin axis, a leaf bolted to the back wall and a strap onto the lid
+  const knGeo = new THREE.CylinderGeometry(KR, KR, 1, 24); knGeo.rotateZ(Math.PI / 2)
+  for (const hx of [-.62, .62]) {
+    for (const [dx, len, moving] of [[-.085, .07, false], [0, .09, true], [.085, .07, false]]) {
+      const k = new THREE.Mesh(knGeo, gold); k.scale.x = len; k.castShadow = true
+      if (moving) { k.position.set(hx + dx, 0, 0); hinge.add(k) } else { k.position.set(hx + dx, H, KZ); body.add(k) }
+    }
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(.028, 12, 8), brass); pin.position.set(hx - .125, H, KZ); body.add(pin)
+    const pin2 = pin.clone(); pin2.position.x = hx + .125; body.add(pin2)
+    add(new RoundedBoxGeometry(.2, .34, .022, 2, .008), gold, hx, H - .2, -D / 2 - .012)              // leaf on the back wall
+    const strap = new THREE.Mesh(new RoundedBoxGeometry(.11, .035, .16, 2, .012), gold); strap.position.set(hx, .02, .07); strap.castShadow = true; hinge.add(strap)
+    for (const ry of [-.08, -.27]) add(new THREE.SphereGeometry(.02, 10, 6), brass, hx + .06, H + ry, -D / 2 - .026), add(new THREE.SphereGeometry(.02, 10, 6), brass, hx - .06, H + ry, -D / 2 - .026)
+  }
   // ----- light beam, shockwave -----
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.9, .95, 7, 48, 1, true), new THREE.ShaderMaterial({ ...beamShader, uniforms: THREE.UniformsUtils.clone(beamShader.uniforms), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))
   beam.position.y = H + 3.5; scene.add(beam)
@@ -357,9 +417,8 @@ export function play({ preview = false } = {}) {
   composer.addPass(new OutputPass())
   const cinema = new ShaderPass(cinemaShader); composer.addPass(cinema)
 
-  const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.fov = w / h < 1 ? 48 : 30; camera.updateProjectionMatrix()
+  const size = (w = innerWidth, h = innerHeight) => { renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.fov = w / h < 1 ? 48 : 30; camera.updateProjectionMatrix()
     const k = renderer.getPixelRatio() * h / 900; sparkMat.uniforms.uScale.value = k * 1.0; dustBurstMat.uniforms.uScale.value = k; motesMat.uniforms.uScale.value = k * 1.4 }
-  size(); addEventListener('resize', size)
 
   // ----- camera path -----
   const look = new THREE.Vector3(), camPos = new THREE.Vector3()
@@ -392,13 +451,12 @@ export function play({ preview = false } = {}) {
     chest.rotation.z = Math.sin(t * 46) * .022 * rattle; chest.rotation.y = -.18 + Math.sin(t * 31) * .012 * rattle
     // lid
     const op = seg(t, T.open, T.open + .62)
-    hinge.rotation.x = t < T.open ? -Math.abs(Math.sin(t * 28)) * .07 * rattle : -ease.outBack(op) * 1.78
+    hinge.rotation.x = t < T.open ? -Math.abs(Math.sin(t * 28)) * .07 * rattle : -ease.outBack(op) * 1.86
     // light leaking and pouring out
     const leak = t < T.open ? rk * rk : 1, burst = t >= T.open ? Math.exp(-(t - T.open) * 5.5) : 0
     seamMat.opacity = t < T.open ? leak * .8 : 0
     inner.intensity = t < T.open ? leak * 3 : 7 + burst * 18
     innerMat.emissiveIntensity = t < T.open ? leak * .4 : 1.6 + burst * 2
-    lidInnerMat.emissiveIntensity = t < T.open ? 0 : .07 + burst * .25
     beam.material.uniforms.uI.value = t < T.open ? leak * .05 : clamp((t - T.open) / .35) * (.36 + burst * .25) * (1 - .6 * seg(t, T.gather, T.wrap))
     beam.material.uniforms.uTime.value = t; rays.material.uniforms.uTime.value = t
     rays.material.uniforms.uI.value = t < T.open ? 0 : clamp((t - T.open) / .6) * (.38 + burst * .4) * (1 - .45 * seg(t, T.wrap, T.done))
@@ -417,14 +475,5 @@ export function play({ preview = false } = {}) {
     if (flashEl) flashEl.style.opacity = t >= T.open ? (Math.max(0, burst - .55) * 1.4).toFixed(3) : 0
   }
 
-  // ----- run -----
-  let raf = 0, start = performance.now(), paused = false, stopped = false
-  const loop = now => { if (stopped) return; if (!paused) frame(Math.min((now - start) / 1000, 60)); raf = requestAnimationFrame(loop) }
-  const close = () => { stopped = true; cancelAnimationFrame(raf); root.classList.add('out'); setTimeout(() => { removeEventListener('resize', size); renderer.dispose(); pm.dispose(); root.remove() }, 450) }
-  root.querySelector('.rk-go').onclick = close
-  addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && !stopped) { removeEventListener('keydown', esc); close() } })
-  if (reduce) { paused = true; frame(6); root.classList.add('in', 'titled') } else raf = requestAnimationFrame(loop)
-  // test hook: render an exact moment (used to check frames)
-  window.__rk3dSeek = t => { paused = true; frame(t) }
-  return { close }
+  return { root, renderer, composer, scene, camera, frame, size, pm }
 }
