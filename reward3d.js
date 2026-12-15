@@ -163,19 +163,22 @@ async function warm(I) {
   if (!I.playing) { I.frame(0); I.root.className = 'rk rk3d rk-parked' }
   I.warmed = true
 }
-export function play({ preview = false } = {}) {
+// where the chest will be on screen when it lands (used to morph the exam UI into that exact spot)
+export function chestRect() { if (!INST) prepare(); return INST.rectAt(T.land + .02) }
+export const LAND_AT = T.land + .02
+export function play({ preview = false, startAt = null } = {}) {
   if (!INST) prepare()
   const I = INST
   if (I.playing) return { close() {} }
   I.playing = true
   const reduce = matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
   const { root, frame } = I
-  root.className = 'rk rk3d' + (reduce ? '' : ' cg'); root.id = 'rk'; root.querySelector('.rk-prev').hidden = !preview
+  root.className = 'rk rk3d' + (reduce || startAt != null ? '' : ' cg'); root.id = 'rk'; root.querySelector('.rk-prev').hidden = !preview
   if (!root.isConnected) document.body.appendChild(root)
   const onResize = () => I.size(); onResize(); addEventListener('resize', onResize)
   // ----- run -----
   let raf = 0, start = performance.now(), paused = false, stopped = false
-  const loop = now => { if (stopped) return; if (!paused) frame(Math.min((now - start) / 1000 - (reduce ? 0 : INTRO), 60)); raf = requestAnimationFrame(loop) }
+  const loop = now => { if (stopped) return; if (!paused) frame(Math.min((now - start) / 1000 + (startAt != null ? startAt : (reduce ? 0 : -INTRO)), 60)); raf = requestAnimationFrame(loop) }
   const close = () => { if (stopped) return; stopped = true; cancelAnimationFrame(raf); root.classList.add('out'); setTimeout(() => { removeEventListener('resize', onResize); root.className = 'rk rk3d rk-parked'; root.id = ''; I.frame(0); I.playing = false }, 450) }
   root.querySelector('.rk-go').onclick = close
   addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && !stopped) { removeEventListener('keydown', esc); close() } })
@@ -475,5 +478,21 @@ function build() {
     if (flashEl) flashEl.style.opacity = t >= T.open ? (Math.max(0, burst - .55) * 1.4).toFixed(3) : 0
   }
 
-  return { root, renderer, composer, scene, camera, frame, size, pm }
+  // screen rectangle of the closed, landed chest at time t
+  function rectAt(t) {
+    size(); cam(t)
+    if (camera.view) camera.clearViewOffset()
+    chest.position.set(0, 0, 0); chest.scale.set(1, 1, 1); chest.rotation.set(0, -.18, 0); hinge.rotation.x = 0
+    chest.updateMatrixWorld(true); camera.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(chest), W = innerWidth, Hh = innerHeight
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+    for (let i = 0; i < 8; i++) {
+      const v = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera)
+      const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * Hh
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py)
+    }
+    // the front face is what reads as "the chest": trim the depth the box adds at the top/back
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+  }
+  return { root, renderer, composer, scene, camera, frame, size, pm, rectAt }
 }
