@@ -681,3 +681,8 @@ html{-webkit-text-size-adjust:100%}
 @keyframes rkCg{0%{opacity:0}12%{opacity:1}74%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.06);filter:blur(6px)}}
 @keyframes rkCgB{0%{transform:scale(.72);letter-spacing:.08em}28%{transform:scale(1);letter-spacing:-.02em}100%{transform:scale(1.04)}}
 @keyframes rkCgL{0%,10%{transform:scaleX(0)}45%,100%{transform:scaleX(1)}}
+.fl-row{align-items:flex-start;gap:10px}
+.fl-why{display:block;font-size:13px;color:#334155;margin-top:3px}
+.fl-block{color:#b91c1c;font-weight:600}
+.fl-act{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.ad-btn.sm{padding:4px 9px;font-size:12px}
