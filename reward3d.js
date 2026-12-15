@@ -164,27 +164,116 @@ async function warm(I) {
   I.warmed = true
 }
 // where the chest will be on screen when it lands (used to morph the exam UI into that exact spot)
-export function chestRect() { if (!INST) prepare(); return INST.rectAt(T.land + .02) }
+// ---------------------------------------------------------------------------------------------
+// Win transition. The exam's own UI pieces fly off, shrink into glowing gold lines and draw a
+// luminous outline of the chest while the 3D scene fades in underneath; a flash turns the outline
+// into the real 3D chest landing in exactly that spot.
+// app.js asks chestRect() for the landing spot right before running its own (older, flat) morph;
+// this module takes the transition over from there, so only this file needs updating.
+let TAKE = null
 export const LAND_AT = T.land + .02
+export function chestRect() {
+  if (!INST) prepare()
+  const r = INST.rectAt(LAND_AT)
+  const b = document.body
+  if (b && b.classList.contains('test')) {
+    // make app.js's older morph skip itself (it only runs on the exam screen); play() restores this at once
+    TAKE = { rect: r }; b.classList.remove('test')
+    setTimeout(() => { if (TAKE) { b.classList.add('test'); TAKE = null } }, 0)
+  }
+  return r
+}
+const MORPH_CSS = `
+.rk.rk3d.pre{background:transparent}
+.rk.rk3d.pre .rk3d-cv{animation:rk3dPreIn .85s .12s both}
+@keyframes rk3dPreIn{from{opacity:0}to{opacity:1}}
+.rk3d-shards{position:absolute;inset:0;z-index:7;pointer-events:none}
+.rk3d-sh{position:fixed;overflow:hidden;box-sizing:border-box;border:1.5px solid transparent;will-change:left,top,width,height,transform,opacity}
+.rk3d-sh>div{pointer-events:none}
+.rk.rk3d .rk-congrats.rk3d-cgpos{top:var(--cgy)}
+.rk.rk3d .rk-congrats.rk3d-cgpos b{font-size:clamp(30px,6.2vw,80px)}
+.rk.rk3d.cg .rk-congrats.rk3d-cgpos,.rk.rk3d.cg .rk-congrats.rk3d-cgpos b,.rk.rk3d.cg .rk-congrats.rk3d-cgpos .rk-cg-line{animation-delay:.42s;animation-duration:2.3s}
+`
+function ensureCss() { if (document.getElementById('rk3d-css')) return; const st = document.createElement('style'); st.id = 'rk3d-css'; st.textContent = MORPH_CSS; document.head.appendChild(st) }
+
+// fly clones of the visible exam UI to the chest's outline (returns hidden originals + the shard layer)
+function buildShards(root, R) {
+  const H = innerHeight, pick = sel => [].slice.call(document.querySelectorAll(sel)).filter(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < H && !e.closest('.adm-fab') && !e.closest('#rk') })
+  const q = pick('main .q')[0], opts = pick('main .opt'), timer = pick('.timer')[0], bar = pick('.bar')[0], legend = pick('.legend')[0], top = pick('.top')[0], navs = pick('main .navs')[0]
+  const extras = pick('main .alertr, main .note, main .exp, .calcbtn, .top .logo').filter(e => e !== q && opts.indexOf(e) < 0)
+  const bodyY = R.y + R.h * .42, bodyH = R.h * .58, k = Math.max(opts.length, 1), plan = []
+  if (q) plan.push({ el: q, to: { x: R.x + R.w * .015, y: R.y, w: R.w * .97, h: R.h * .44 }, rad: '48% 48% 6px 6px / 92% 92% 6px 6px', d: 220 })
+  opts.forEach((o, i) => plan.push({ el: o, to: { x: R.x, y: bodyY + i * bodyH / k, w: R.w, h: bodyH / k }, rad: '3px', d: 80 + i * 55 }))
+  if (bar) plan.push({ el: bar, to: { x: R.x - R.w * .012, y: R.y + R.h * .395, w: R.w * 1.024, h: R.h * .06 }, rad: '3px', d: 0 })
+  if (legend) plan.push({ el: legend, to: { x: R.x - R.w * .012, y: R.y + R.h * .94, w: R.w * 1.024, h: R.h * .06 }, rad: '3px', d: 40 })
+  if (top) plan.push({ el: top, to: { x: R.x + R.w * .21, y: R.y + R.h * .03, w: R.w * .07, h: R.h * .97 }, rad: '3px', d: 20 })
+  if (navs) plan.push({ el: navs, to: { x: R.x + R.w * .68, y: R.y + R.h * .03, w: R.w * .07, h: R.h * .97 }, rad: '3px', d: 150 })
+  if (timer) plan.push({ el: timer, to: { x: R.x + R.w * .44, y: R.y + R.h * .35, w: R.w * .12, h: R.h * .19 }, rad: '6px 6px 40% 40%', d: 300 })
+  extras.forEach((e, i) => plan.push({ el: e, to: { x: R.x + R.w * .5 - 3, y: R.y + R.h * .44, w: 6, h: 6 }, rad: '50%', d: 60 + i * 30, vanish: true }))
+  const layer = document.createElement('div'); layer.className = 'rk3d-shards'; root.appendChild(layer)
+  const hidden = [], DUR = 920
+  const gold = 'rgba(255,224,160,.95)', glow = '0 0 14px rgba(255,176,72,.85), 0 0 34px rgba(255,150,40,.35), inset 0 0 10px rgba(255,196,110,.35)'
+  for (const p of plan) {
+    const r = p.el.getBoundingClientRect(), cs = getComputedStyle(p.el)
+    const bg0 = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : 'rgba(255, 255, 255, 0)'
+    const sh = document.createElement('div'); sh.className = 'rk3d-sh'
+    Object.assign(sh.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' })
+    const c = p.el.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id')); c.querySelectorAll('input').forEach(n => { n.name = '' })
+    c.style.margin = '0'; c.style.position = 'static'
+    const inner = document.createElement('div'); inner.style.width = r.width + 'px'; inner.appendChild(c); sh.appendChild(inner); layer.appendChild(sh)
+    inner.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR * .38, delay: p.d, easing: 'ease-in', fill: 'forwards' })
+    p.el.style.visibility = 'hidden'; hidden.push(p.el)
+    const tilt = (Math.random() * 18 - 9).toFixed(1)
+    sh.animate([
+      { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transform: 'none', backgroundColor: bg0, borderColor: 'rgba(255,224,160,0)', borderRadius: cs.borderRadius, boxShadow: '0 0 0 rgba(0,0,0,0)', opacity: 1 },
+      { offset: .48, left: (r.left + (p.to.x - r.left) * .42) + 'px', top: (r.top + (p.to.y - r.top) * .42 - 34) + 'px', width: (r.width + (p.to.w - r.width) * .6) + 'px', height: (r.height + (p.to.h - r.height) * .6) + 'px',
+        transform: 'rotate(' + tilt + 'deg) scale(.96)', backgroundColor: 'rgba(255,190,100,.10)', borderColor: 'rgba(255,214,150,.75)', borderRadius: p.rad, boxShadow: '0 0 26px rgba(255,170,70,.5)', opacity: 1 },
+      { left: p.to.x + 'px', top: p.to.y + 'px', width: p.to.w + 'px', height: p.to.h + 'px', transform: 'none', backgroundColor: 'rgba(255,190,100,.05)', borderColor: gold, borderRadius: p.rad, boxShadow: glow, opacity: p.vanish ? 0 : 1 }
+    ], { duration: DUR, delay: p.d, easing: 'cubic-bezier(.7,0,.22,1)', fill: 'forwards' })
+  }
+  return { layer, hidden, ready: DUR + 330 }
+}
+
 export function play({ preview = false, startAt = null } = {}) {
   if (!INST) prepare()
   const I = INST
+  const take = TAKE; TAKE = null
+  if (take) document.body.classList.add('test')     // undo the hand-off trick straight away
   if (I.playing) return { close() {} }
   I.playing = true
+  ensureCss()
   const reduce = matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const morph = !!take && !reduce
   const { root, frame } = I
-  root.className = 'rk rk3d' + (reduce || startAt != null ? '' : ' cg'); root.id = 'rk'; root.querySelector('.rk-prev').hidden = !preview
+  root.className = 'rk rk3d' + (morph ? ' pre cg' : reduce || startAt != null ? '' : ' cg'); root.id = 'rk'; root.querySelector('.rk-prev').hidden = !preview
+  const cgEl = root.querySelector('.rk-congrats')
+  if (morph) { cgEl.classList.add('rk3d-cgpos'); cgEl.style.setProperty('--cgy', Math.max(innerHeight * .11 + 56, (innerHeight * .11 + take.rect.y) / 2) + 'px') } else cgEl.classList.remove('rk3d-cgpos')
   if (!root.isConnected) document.body.appendChild(root)
   const onResize = () => I.size(); onResize(); addEventListener('resize', onResize)
   // ----- run -----
-  let raf = 0, start = performance.now(), paused = false, stopped = false
-  const loop = now => { if (stopped) return; if (!paused) frame(Math.min((now - start) / 1000 + (startAt != null ? startAt : (reduce ? 0 : -INTRO)), 60)); raf = requestAnimationFrame(loop) }
-  const close = () => { if (stopped) return; stopped = true; cancelAnimationFrame(raf); root.classList.add('out'); setTimeout(() => { removeEventListener('resize', onResize); root.className = 'rk rk3d rk-parked'; root.id = ''; I.frame(0); I.playing = false }, 450) }
+  let raf = 0, start = performance.now(), paused = false, stopped = false, shards = null, revealed = !morph
+  const t0 = startAt != null ? startAt : morph ? LAND_AT : (reduce ? 0 : -INTRO)
+  const restore = () => { if (shards) { shards.hidden.forEach(e => { e.style.visibility = '' }); shards.layer.remove(); shards = null } }
+  if (morph) { I.setHide(true); shards = buildShards(root, take.rect) }
+  const reveal = () => {
+    revealed = true; I.setHide(false); start = performance.now(); root.classList.remove('pre')
+    root.querySelector('.rk-flash').animate([{ opacity: .85 }, { opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.2,.7,.3,1)' })
+    if (shards) { shards.layer.animate([{ opacity: 1, filter: 'brightness(1.6)' }, { opacity: 0, filter: 'brightness(2.2)' }], { duration: 320, easing: 'ease-out', fill: 'forwards' }); setTimeout(restore, 360) }
+  }
+  const loop = now => {
+    if (stopped) return
+    if (!paused) {
+      if (!revealed) { frame(LAND_AT - .03); if (now - start >= shards.ready && !window.__rk3dHold) reveal() }   // scene fades in, chest hidden, while the outline forms
+      else frame(Math.min((now - start) / 1000 + t0, 60))
+    }
+    raf = requestAnimationFrame(loop)
+  }
+  const close = () => { if (stopped) return; stopped = true; cancelAnimationFrame(raf); restore(); I.setHide(false); root.classList.add('out'); setTimeout(() => { removeEventListener('resize', onResize); root.className = 'rk rk3d rk-parked'; root.id = ''; cgEl.classList.remove('rk3d-cgpos'); I.frame(0); I.playing = false }, 450) }
   root.querySelector('.rk-go').onclick = close
   addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && !stopped) { removeEventListener('keydown', esc); close() } })
   if (reduce) { paused = true; frame(6); root.classList.add('in', 'titled') } else raf = requestAnimationFrame(loop)
   // test hook: render an exact moment (used to check frames)
-  window.__rk3dSeek = t => { paused = true; frame(t) }
+  window.__rk3dSeek = t => { paused = true; I.setHide(false); frame(t) }
   return { close }
 }
 
@@ -233,6 +322,7 @@ function build() {
   const darkGold = new THREE.MeshStandardMaterial({ color: 0x2a2826, metalness: .9, roughness: .45, envMapIntensity: .6 })
   const innerMat = new THREE.MeshStandardMaterial({ color: 0x1a0d05, roughness: .9, emissive: 0xff9a2e, emissiveIntensity: 0 })
   const chest = new THREE.Group(); scene.add(chest)
+  let hideChest = false
   const body = new THREE.Group(); chest.add(body)
   const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
   add(new RoundedBoxGeometry(W, th, D, 3, .03), wood, 0, th / 2, 0)                                   // floor
@@ -442,6 +532,7 @@ function build() {
   // ----- render one moment of the timeline -----
   let flashEl = root.querySelector('.rk-flash')
   function frame(t) {
+    chest.visible = !hideChest
     cam(t)
     // wide screens: slide the shot right to leave room for the title on the left
     if (camera.aspect > 1.2) { const W0 = innerWidth, H0 = innerHeight, off = ease.inOut(seg(t, T.done - .2, T.title + .7)) * .2 * W0; camera.setViewOffset(W0, H0, -off, 0, W0, H0) }
@@ -494,5 +585,5 @@ function build() {
     // the front face is what reads as "the chest": trim the depth the box adds at the top/back
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
   }
-  return { root, renderer, composer, scene, camera, frame, size, pm, rectAt }
+  return { root, renderer, composer, scene, camera, frame, size, pm, rectAt, setHide: v => { hideChest = !!v } }
 }
