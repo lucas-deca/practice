@@ -315,9 +315,9 @@
     requestAnimationFrame(frame)
     addEventListener('resize', fit)
   }
-  function rewardRoll(qid) {
+  function rewardRoll(qid, sig) {
     if (!test || test.drill || !uid()) return
-    rpc('reward_roll', { p_exam: String(test.id), p_qid: String(qid) }).then(function (x) { if (x && x.won) rocketWin() }, function () {})
+    rpc('reward_roll', { p_exam: String(test.id), p_qid: String(qid), p_sig: sig || null }).then(function (x) { if (x && x.won) rocketWin() }, function () {})
   }
   // ----- exam integrity: no copying, and leaving the exam window is recorded -----
   function examOn() { return !!test && /\btest\b/.test(document.body.className) }
@@ -328,12 +328,18 @@
     if (!(examOn() || document.body.classList.contains('nocopy')) || !(e.ctrlKey || e.metaKey)) return
     if (/^[acxpsu]$/i.test(e.key)) e.preventDefault()
   }, true)
-  window.addEventListener('blur', function () { if (examOn() && !test.awayAt) { test.awayAt = Date.now(); test.away = (test.away || 0) + 1; if (st.active) { st.active.away = test.away; save() } } })
+  // the unanswered question on screen right now (for the look-up pattern: leave the tab, come back, answer within seconds)
+  function openQ() { if (!examOn() || !test.rows || !test.rows[test.cur] || test.ans[test.cur] != null || !main.querySelector('input[name=o]')) return null; return String(test.rows[test.cur][0]) }
+  window.addEventListener('blur', function () {
+    if (examOn() && !test.awayAt) { test.awayAt = Date.now(); test.away = (test.away || 0) + 1; if (st.active) { st.active.away = test.away; save() } }
+    var q = examOn() && openQ(); if (q) { test.qa = test.qa || {}; var o = test.qa[q] = test.qa[q] || { away: 0 }; o.away++; o.back = null }
+  })
   window.addEventListener('focus', function () {
     if (!test || !test.awayAt) return
     test.awaySecs = (test.awaySecs || 0) + Math.round((Date.now() - test.awayAt) / 1000); test.awayAt = null
+    var q = openQ(); if (q && test.qa && test.qa[q]) test.qa[q].back = Date.now()
     if (st.active) { st.active.awaySecs = test.awaySecs; save() }
-    if (examOn()) { var w = document.createElement('div'); w.className = 'ex-away'; w.textContent = 'You left the exam window. That is recorded with your result.'; document.body.appendChild(w); setTimeout(function () { w.remove() }, 4000) }
+    // leaving the exam window is recorded silently (admins see it in the flags); students aren't told
   })
 
   function start(e, rows) {
@@ -343,8 +349,8 @@
     if (!e.drill) setTimeout(function () { try { loadRk3d().then(function (m) { if (m.prepare) return m.prepare() }).catch(function () {}) } catch (x) {} }, 2500)
     persist(); runTest()
   }
-  function persist() { st.active = { id: test.id, name: test.name, rows: test.rows, ans: test.ans, cur: test.cur, max: test.max, left: test.left, used: test.used, study: test.study, mixed: test.mixed, drill: test.drill, mins: test.mins, away: test.away || 0, awaySecs: test.awaySecs || 0 }; save(); syncProgress() }
-  function resume() { var a = st.active; test = { id: a.id, name: a.name, rows: a.rows, ans: a.ans, cur: a.cur, max: a.max || a.cur, left: a.left || {}, used: a.used != null ? a.used : Math.min(MINUTES * 60000 * 0.9, MINUTES * 60000 - Math.max(0, (a.endAt || 0) - Date.now())), study: a.study, mixed: a.mixed, drill: a.drill, mins: a.mins, away: a.away || 0, awaySecs: a.awaySecs || 0 }; runTest() }
+  function persist() { st.active = { id: test.id, name: test.name, rows: test.rows, ans: test.ans, cur: test.cur, max: test.max, left: test.left, used: test.used, study: test.study, mixed: test.mixed, drill: test.drill, mins: test.mins, away: test.away || 0, awaySecs: test.awaySecs || 0, lookups: test.lookups || 0 }; save(); syncProgress() }
+  function resume() { var a = st.active; test = { id: a.id, name: a.name, rows: a.rows, ans: a.ans, cur: a.cur, max: a.max || a.cur, left: a.left || {}, used: a.used != null ? a.used : Math.min(MINUTES * 60000 * 0.9, MINUTES * 60000 - Math.max(0, (a.endAt || 0) - Date.now())), study: a.study, mixed: a.mixed, drill: a.drill, mins: a.mins, away: a.away || 0, awaySecs: a.awaySecs || 0, lookups: a.lookups || 0 }; runTest() }
   function lim(t) { return (t && t.mins) || MINUTES }
   function fmt(ms) { var s = Math.max(0, Math.round(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(function (x) { return (x < 10 ? '0' : '') + x }).join(':') }
   function acct() { if (!test) return; var now = Date.now(), to = Math.min(now, act + IDLE_MS); if (to > lastTick) test.used = (test.used || 0) + (to - lastTick); lastTick = now }
@@ -407,7 +413,12 @@
     $('#next').onclick = function () { test.cur + 1 >= n ? review() : go(test.cur + 1) }
     if (back) $('#prevu').onclick = function () { for (var k = 1; k <= n; k++) { var i = (test.cur - k + n) % n; if (i <= test.max && test.ans[i] == null) return go(i) } }
     if (back) $('#nextu').onclick = function () { for (var k = 1; k <= n; k++) { var i = (test.cur + k) % n; if (i <= test.max && test.ans[i] == null) return go(i) } }
-    main.querySelectorAll('input[name=o]').forEach(function (inp) { inp.onchange = function () { if (test.ans[test.cur] != null) return; var qid = test.rows[test.cur][0]; test.ans[test.cur] = +inp.value; persist(); question(true); if (test.seen && Date.now() - (test.seen[qid] || Date.now()) >= 5000) rewardRoll(qid) } })
+    main.querySelectorAll('input[name=o]').forEach(function (inp) { inp.onchange = function () { if (test.ans[test.cur] != null) return; var qid = test.rows[test.cur][0]; test.ans[test.cur] = +inp.value
+      var now = Date.now(), o = (test.qa || {})[String(qid)] || {}, gap = o.back ? now - o.back : null
+      var sig = { away: o.away || 0, gap: gap, active: test.seen && test.seen[qid] ? now - test.seen[qid] : null, lookup: !!(o.away && gap != null && gap < 4000) }
+      if (sig.lookup) test.lookups = (test.lookups || 0) + 1
+      persist(); question(true)
+      if (!test.drill) rewardRoll(qid, sig) } })
   }
   function go(i) { if (test.ans[test.cur] == null) { test.left = test.left || {}; test.left[test.cur] = 1 } test.cur = Math.max(0, Math.min(test.rows.length - 1, i)); test.max = Math.max(test.max, test.cur); persist(); question() }
   function review() {
@@ -438,7 +449,7 @@
       st.drills = st.drills.slice(-3000); st.active = null; save(); results(res); return
     }
     var ex = examById(test.id), items = test.rows.map(function (r, i) { var ok = test.ans[i] === r[3]; return ok ? [r[5] || '', r[6] || '', r[7] || '', 1] : [r[5] || '', r[6] || '', r[7] || '', 0, r[0], r[1].slice(0, 140)] })
-    var rec = { exam_id: test.id, name: test.name, cluster: ex ? ex.cluster : 'Mixed', score: score, total: test.rows.length, seconds: Math.round(test.used / 1000), ans: test.ans, items: items, away_count: test.away || 0, away_seconds: test.awaySecs || 0 }
+    var rec = { exam_id: test.id, name: test.name, cluster: ex ? ex.cluster : 'Mixed', score: score, total: test.rows.length, seconds: Math.round(test.used / 1000), ans: test.ans, items: items, away_count: test.away || 0, away_seconds: test.awaySecs || 0, lookups: test.lookups || 0 }
     if (!st.hist) st.hist = []
     st.hist.push({ exam_id: rec.exam_id, name: rec.name, cluster: rec.cluster, score: score, total: rec.total, ans: test.ans, items: items, ts: Date.now(), secs: Math.round(test.used / 1000) })
     rest('attempts', 'POST', rec).catch(function () { st.pending = (st.pending || []).concat([rec]); save() })
@@ -534,11 +545,37 @@
   function flagsOf(email) { return (adm.flags || []).filter(function (f) { return f.email === email }) }
   function flagBadge(email) {
     var F = flagsOf(email); if (!F.length) return ''
-    var fast = F.filter(function (f) { return /^Scored/.test(f.reason) && Date.now() - Date.parse(f.taken_at) < 30 * 864e5 }).length
-    if (fast >= 2) return ' <span class="ad-badge red" title="' + esc(fast + ' tests at 80%+ in under 50 minutes in the last 30 days. Not eligible for Rockets candy.') + '">&#9873; Abnormal</span>'
-    var serious = F.filter(function (f) { return !f.retake || /exam tab/.test(f.reason) }).length
-    return ' <span class="ad-badge ' + (serious ? 'red' : 'amber') + '" title="' + esc(F.slice(0, 5).map(function (f) { return f.exam + ': ' + f.reason + (f.retake ? ' (retake)' : '') }).join('\n')) + '">&#9873; ' + (serious ? 'Flagged ' + F.length : F.length + ' fast retake' + (F.length === 1 ? '' : 's')) + '</span>'
+    var block = F.filter(function (f) { return f.blocking })[0]
+    if (block) return ' <span class="ad-badge red" title="' + esc(block.exam + ': ' + block.fast + '. Their most recent first attempt, so they can\'t win Rockets candy until their next normal test.') + '">&#9873; Abnormal</span>'
+    var serious = F.filter(function (f) { return f.kind !== 'tab' }).length
+    return ' <span class="ad-badge ' + (serious ? 'red' : 'amber') + '" title="' + esc(F.slice(0, 5).map(function (f) { return f.exam + ': ' + f.reason }).join('\n')) + '">&#9873; Flagged ' + F.length + '</span>'
   }
+  // admin: Rockets reward status in the student drawer, with a guaranteed win option
+  function adRewardCard(email) {
+    var box = document.getElementById('ad_rw'); if (!box || box.dataset.email !== email) return
+    rpc('admin_grant_status', { p_email: email }).then(function (s) {
+      if (!s || box.dataset.email !== email) return
+      var g = s.grant, html
+      if (s.won) html = '<p><b>Won</b> ' + ago(s.won_at) + (g && g.used_at ? ' (guaranteed by an admin)' : '') + '. They get their candy at the next meeting.</p>'
+      else if (g && !g.used_at) html = '<p><b>Guaranteed win pending.</b> They\'ll win on a random question within their next ' + g.within + ' answered exam questions (' + g.answered + ' answered so far). The integrity checks are skipped for this.</p><button class="ad-btn sm" data-rwcancel="' + esc(email) + '">Cancel guarantee</button>'
+      else html = '<p>Not won yet. ' + (s.eligible ? 'Currently eligible for the normal 1-in-50 chance per question.' : 'Currently <b>not eligible</b> (most recent first attempt was flagged, or they abandon too many exams).') + '</p><button class="ad-btn sm" data-rwgrant="' + esc(email) + '">Guarantee a win in their next 50 questions</button>'
+      box.innerHTML = html
+    }, function () { box.innerHTML = '<p class="ad-note">Couldn\'t load reward status.</p>' })
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && (e.target.closest('[data-rwgrant]') || e.target.closest('[data-rwcancel]')); if (!b) return
+    var email = b.dataset.rwgrant || b.dataset.rwcancel, grant = !!b.dataset.rwgrant
+    if (grant && !confirm('Guarantee this student a Rockets candy within their next 50 answered exam questions? The integrity checks are skipped.')) return
+    b.disabled = true
+    rpc(grant ? 'admin_grant_reward' : 'admin_cancel_grant', grant ? { p_email: email, p_within: 50 } : { p_email: email }).then(function () { adRewardCard(email) }, function (er) { b.disabled = false; alert(er.message) })
+  })
+  // admin: "Looks fine" clears a flagged test (it then never counts against the student)
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-flagok]'); if (!b) return
+    b.disabled = true; b.textContent = 'Saving...'
+    rpc('admin_flag_ok', { p_id: +b.dataset.flagok, p_ok: true }).then(function () { return rpc('admin_flags') }).then(function (r) { adm.flags = r || []; adOpen(b.dataset.email) }, function (er) { b.disabled = false; b.textContent = 'Looks fine'; alert('Could not save: ' + er.message) })
+  })
+
   function sStatus(r) {
     if (!r.tests) return partials(r.email).length ? ['In progress', 'blue'] : r.last_sign_in ? ['Not started', 'gray'] : ['Invited', 'gray']
     var d = (Date.now() - Date.parse(r.last_test)) / 864e5
@@ -831,7 +868,12 @@
       var row = adm.rows.filter(function (r) { return r.email === email })[0] || { email: email, tests: T.length, last_test: T[0] && T[0].taken_at, last_sign_in: p.last_sign_in }
       d.querySelector('.ad-dp').innerHTML = '<div class="ad-dh">' + avatar(p.name, true) + '<div><h2>' + esc(p.name) + '</h2><small>' + esc(p.email) + ' &middot; joined ' + new Date(p.created).toLocaleDateString() + '</small></div><button class="ad-x" id="dp_x">&times;</button></div>' +
         '<div class="ad-kpis four">' + kpi('Exams completed', num1(T.length + partialSum(email)), badge(row)) + kpi('Average', den ? Math.round(100 * sc / den) + '%' : '-', nOut ? nOut + ' outlier' + (nOut === 1 ? '' : 's') + ' excluded' : 'finished tests') + kpi('Best', T.length ? best + '%' : '-', 'single test') + kpi('Avg time', T.length ? dur(secs / T.length) : '-', 'per test') + '</div>' +
-        (flagsOf(email).length ? card('Flagged tests', '<div class="ad-advl">' + flagsOf(email).map(function (f) { return '<div class="ad-advm"><div><b>' + esc(f.exam) + '</b><small>' + esc(f.reason) + (f.retake ? ' &middot; retake of an exam they had taken before' : ' &middot; first try at this exam') + ' &middot; ' + ago(f.taken_at) + '</small></div><span class="ad-badge ' + (f.retake && !/exam tab/.test(f.reason) ? 'amber' : 'red') + '">' + Math.round(100 * f.score / f.total) + '%</span></div>' }).join('') + '</div><p class="ad-note" style="margin-top:8px">Flags: 80%+ in under 50 minutes, leaving the exam window 5+ times, or 3+ minutes outside it. Two or more 80%+ tests in under 50 minutes within 30 days marks the student Abnormal, and they can\'t win Rockets candy.</p>', '') : '') +
+        card('Rockets reward', '<div id="ad_rw" data-email="' + esc(email) + '"><p class="ad-note">Loading...</p></div>', '') +
+        (flagsOf(email).length ? card('Flagged tests', '<div class="ad-advl">' + flagsOf(email).map(function (f) {
+          var why = [f.fast, f.lookup, f.tab].filter(Boolean).map(function (t) { return '<span class="fl-why">' + esc(t) + '</span>' }).join('')
+          return '<div class="ad-advm fl-row"><div><b>' + esc(f.exam) + '</b>' + why + '<small>' + (f.retake ? 'retake within a day &middot; ' : '') + ago(f.taken_at) + (f.blocking ? ' &middot; <b class="fl-block">blocking Rockets candy</b>' : '') + '</small></div>' +
+            '<div class="fl-act"><span class="ad-badge ' + (f.kind === 'tab' ? 'amber' : 'red') + '">' + Math.round(100 * f.score / f.total) + '%</span><button class="ad-btn sm" data-flagok="' + f.id + '" data-email="' + esc(email) + '">Looks fine</button></div></div>' }).join('') +
+          '</div><p class="ad-note" style="margin-top:8px">Each test is compared with this student\'s own usual pace. A test is flagged if it\'s 80%+ and much faster than their usual pace (or under 12 sec/question), shows the look-up pattern on 3+ questions (left the tab, came back and answered within seconds), or they left the exam tab 5+ times or for 3+ minutes. Retakes within a day don\'t count. Only their most recent first attempt can block Rockets candy, so one normal test makes them eligible again. Look-up questions can never win.</p>', '') : '') +
         '<div id="dp_cases"></div>' + (mine.length ? '<div class="ad-card"><div class="ad-ct"><h2>Groups</h2></div>' + mine.map(function (g) { return '<span class="ad-badge blue">' + esc(g.name) + '</span> ' }).join('') + '</div>' : '') +
         (ps.length ? card('In progress', table(['Exam', 'Answered', 'Last answered'], ps.map(function (q) { return [esc(q.exam), q.answered + '/' + q.total + ' (' + Math.round(100 * q.answered / q.total) + '%)', ago(q.updated_at)] })), 'counts as ' + num1(partialSum(email)) + ' exam' + (partialSum(email) === 1 ? '' : 's')) : '') +
         card('Score trend', chTrend(T.filter(function (t) { return !t.outlier })), 'oldest to newest, outliers excluded') +
@@ -840,6 +882,7 @@
         card('Test history', table(['Exam', 'Score', 'Time', 'When'], T.slice(0, 15).map(function (t) { var q = Math.round(100 * t.score / t.total); return [esc(t.name) + (t.outlier ? ' <span class="ad-badge" title="Not counted in averages or weaknesses">Excluded: ' + esc(t.outlier_reason) + '</span>' : ''), '<span class="ad-pct ' + (q >= 70 ? 'g' : q >= 50 ? 'a' : 'r') + '"' + (t.outlier ? ' style="opacity:.45"' : '') + '>' + q + '%</span>', dur(t.seconds), ago(t.taken_at)] })), T.length > 15 ? 'latest 15 of ' + T.length : '') +
         '<div class="ad-card"><div class="ad-ct"><h2>Manage</h2></div><div class="ad-row"><button class="ad-btn" id="dp_ren">Rename</button><button class="ad-btn" id="dp_pw">Reset password</button><button class="ad-btn" id="dp_cp">Copy email</button><button class="ad-btn" id="dp_ev">Set event</button></div><div class="ad-row" style="margin-top:8px"><button class="ad-btn danger" id="dp_clr">Clear test history</button><button class="ad-btn danger" id="dp_rm">Remove student</button></div></div>'
       if ($('#dp_cases')) adCaseCard(email, x, $('#dp_cases'))
+      adRewardCard(email)
       var refresh = function () { return adLoad().then(function () { if (adm.tab === 'students') adTable(); else adDraw(); adOpen(email) }) }
       $('#dp_x').onclick = close
       $('#dp_ev').onclick = function () { adModal({ title: 'DECA event for ' + p.name, text: 'Event code, e.g. HRM, RMS, ACT. Used for exam topics and to match practice cases. Leave blank to clear.', input: evOf(email), ok: 'Save' }).then(function (v) { if (v == null) return; rpc('admin_set_event', { p_email: email, p_event: v.trim().toUpperCase() }).then(function () { toast('Event saved'); return refresh() }, function (e) { toast(e.msg) }) }) }
